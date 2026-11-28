@@ -92,3 +92,11 @@ it('renews existing subscriptions on the day when adding early renewals', async 
   expect(await db.getFirstAsync('SELECT renews_early_days FROM subscriptions')).toEqual({ renews_early_days: 0 });
   await expect(db.runAsync('UPDATE subscriptions SET renews_early_days = -1')).rejects.toThrow();
 });
+
+it('charges existing subscriptions on weekends when adding business days', async () => {
+  const { createTestDb } = jest.requireActual<typeof import('@/test-utils/sqlite')>('@/test-utils/sqlite');
+  const db = await createTestDb();
+  await db.runAsync("INSERT INTO subscriptions (name, category, notes, created_at) VALUES ('Netflix', 'streaming', '', '')");
+  expect(await db.getFirstAsync('SELECT business_days FROM subscriptions')).toEqual({ business_days: 0 });
+  await expect(db.runAsync('UPDATE subscriptions SET business_days = 2')).rejects.toThrow();
+});

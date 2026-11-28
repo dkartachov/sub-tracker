@@ -15,6 +15,7 @@ const netflix: Subscription = simpleSubscription({
   reminderDaysBefore: 3,
   chargeWindowDays: 0,
   renewsEarlyDays: 0,
+  businessDays: false,
   tax: NO_TAX,
   notes: 'Family plan, "shared"',
   prices: [
@@ -40,7 +41,7 @@ it('accepts a backup with spaces or lines around it', () => {
 it('refuses text that is not a backup, saying why', () => {
   expect(() => parseBackup('hello')).toThrow(BackupError);
   expect(() => parseBackup('{"app":"other"}')).toThrow("isn't a Subtracker backup");
-  expect(() => parseBackup(text({ version: 8 }))).toThrow('newer version');
+  expect(() => parseBackup(text({ version: 9 }))).toThrow('newer version');
   expect(() => parseBackup(text({ currency: 'XYZ' }))).toThrow('unknown currency');
 });
 
@@ -164,4 +165,13 @@ it('keeps how early it renews, and reads older backups as on the day', () => {
 
   expect(() => parseBackup(text({ subscriptions: [v5Sub] }))).toThrow('unreadable early renewal');
   expect(() => parseBackup(text({ subscriptions: [{ ...v5Sub, renewsEarlyDays: -1 }] }))).toThrow('unreadable early renewal');
+});
+
+it('keeps whether it is charged on business days, and reads older backups as on the day', () => {
+  const mortgage = { ...netflix, businessDays: true };
+  expect(parseBackup(serializeBackup(createBackup([mortgage], 'EUR'))).subscriptions[0].businessDays).toBe(true);
+
+  const { businessDays: _business, ...v7Sub } = createBackup([mortgage], 'EUR').subscriptions[0];
+  expect(parseBackup(text({ version: 7, subscriptions: [v7Sub] })).subscriptions[0].businessDays).toBe(false);
+  expect(() => parseBackup(text({ subscriptions: [v7Sub] }))).toThrow('business days');
 });

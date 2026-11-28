@@ -33,6 +33,7 @@ const netflix: SubscriptionInput = {
   reminderDaysBefore: 3,
   chargeWindowDays: 0,
   renewsEarlyDays: 0,
+  businessDays: false,
   tax: NO_TAX,
   notes: '',
 };
@@ -285,4 +286,56 @@ it('saves how early it renews, and charges renewals that far ahead', async () =>
 
   await updateSubscription(db, id, { ...domain, renewsEarlyDays: 14 });
   expect((await getSubscription(db, id))!.renewsEarlyDays).toBe(14);
+});
+
+describe('business days', () => {
+  // May 2, 2026 is a Saturday and Aug 2 a Sunday.
+  const mortgage: SubscriptionInput = { ...netflix, name: 'Mortgage', kind: 'bill', category: 'housing', firstPaymentDate: '2026-04-02' };
+  const dates = async (db: Awaited<ReturnType<typeof createTestDb>>, id: number) =>
+    chargesBetween((await getSubscription(db, id))!, '2026-04-01', '2026-08-31').map((c) => c.date);
+  const onTheDay = ['2026-04-02', '2026-05-02', '2026-06-02', '2026-07-02', '2026-08-02'];
+  const moved = ['2026-04-02', '2026-05-04', '2026-06-02', '2026-07-02', '2026-08-03'];
+
+  it('works out past payments anew when switched on and off', async () => {
+    const db = await createTestDb();
+    const id = await createSubscription(db, mortgage, 200000);
+    expect(await dates(db, id)).toEqual(onTheDay);
+
+    await updateSubscription(db, id, { ...mortgage, businessDays: true });
+    expect(await dates(db, id)).toEqual(moved);
+    expect((await getSubscriptions(db))[0].businessDays).toBe(true);
+
+    await updateSubscription(db, id, mortgage);
+    expect(await dates(db, id)).toEqual(onTheDay);
+  });
+
+  it('moves what was marked paid, the last payment and price changes along', async () => {
+    const db = await createTestDb();
+    const id = await createSubscription(db, { ...mortgage, chargeWindowDays: 3 }, 200000, null, '2026-08-03');
+    await setChargePaid(db, id, '2026-05-02', true);
+
+    await updateSubscription(db, id, { ...mortgage, chargeWindowDays: 3, businessDays: true });
+    let sub = (await getSubscription(db, id))!;
+    expect(sub.paidCharges).toEqual(['2026-05-04']);
+    expect(await dates(db, id)).toEqual(moved);
+
+    await addPriceChange(db, id, 210000, '2026-05-04');
+    await updateSubscription(db, id, { ...mortgage, chargeWindowDays: 3 });
+    sub = (await getSubscription(db, id))!;
+    expect(sub.paidCharges).toEqual(['2026-05-02']);
+    expect(await dates(db, id)).toEqual(onTheDay);
+    expect(sub.prices).toEqual([
+      { amount: 200000, effectiveDate: '2026-04-02' },
+      { amount: 210000, effectiveDate: '2026-05-02' },
+    ]);
+  });
+
+  it('leaves the end alone when saved again without switching', async () => {
+    const db = await createTestDb();
+    const id = await createSubscription(db, { ...mortgage, businessDays: true }, 200000);
+    // Stopped on the Sunday, before Monday's payment.
+    await setCancelled(db, id, '2026-05-03');
+    await updateSubscription(db, id, { ...mortgage, businessDays: true, notes: 'Paid off' });
+    expect(await dates(db, id)).toEqual(['2026-04-02']);
+  });
 });

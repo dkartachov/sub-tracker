@@ -16,6 +16,7 @@ function sub(overrides: Partial<SimpleSubscription>): Subscription {
     reminderDaysBefore: null,
     chargeWindowDays: 0,
     renewsEarlyDays: 0,
+    businessDays: false,
     tax: NO_TAX,
     notes: '',
     prices: [{ amount: 1000, effectiveDate: '2026-01-10' }],

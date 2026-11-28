@@ -1,10 +1,16 @@
+import { addDays } from './dates';
 import {
+  canMoveWeekends,
+  chargeDay,
   chargesBetween,
   chargesLandedBy,
   chargesOn,
   cycleOn,
+  endAfterLastDay,
   endsAfter,
+  endsMovingWeekends,
   expectedChargesBetween,
+  firstPaymentDate,
   formatChargeWindow,
   formatRenewsEarly,
   hasLanded,
@@ -21,11 +27,13 @@ import {
   paymentsBetween,
   paymentsLeft,
   priceOn,
+  scheduledDay,
   spentBetween,
   spentBy,
   startingPrices,
   stoppedSince,
   type Billing,
+  type Cycle,
 } from './billing';
 import { simpleBilling, type SimpleBilling } from '@/test-utils/subscription';
 
@@ -317,8 +325,8 @@ describe('charges that can land late', () => {
   });
 
   it('leaves room for renewing early', () => {
-    expect(maxChargeWindowDays({ count: 1, unit: 'year' }, 30)).toBe(334);
-    expect(maxChargeWindowDays({ count: 1, unit: 'month' }, 30)).toBe(0);
+    expect(maxChargeWindowDays({ count: 1, unit: 'year' }, { renewsEarlyDays: 30 })).toBe(334);
+    expect(maxChargeWindowDays({ count: 1, unit: 'month' }, { renewsEarlyDays: 30 })).toBe(0);
   });
 });
 
@@ -379,11 +387,120 @@ describe('startingPrices', () => {
       { amount: 800, effectiveDate: '2026-11-24' },
       { amount: 1200, effectiveDate: '2027-11-24' },
     ]);
-    expect(startingPrices(year, 1200, 800, 30)[1].effectiveDate).toBe('2027-10-25');
+    expect(startingPrices(year, 1200, 800, { renewsEarlyDays: 30 })[1].effectiveDate).toBe('2027-10-25');
   });
 
   it('is a single price without a discount', () => {
     expect(startingPrices(year, 1200)).toEqual([{ amount: 1200, effectiveDate: '2026-11-24' }]);
     expect(startingPrices(year, 1200, 1200)).toEqual([{ amount: 1200, effectiveDate: '2026-11-24' }]);
+  });
+});
+
+describe('business days', () => {
+  // Due on the 2nd: May 2, 2026 is a Saturday, Aug 2 a Sunday.
+  const mortgage: Billing = {
+    ...plan({ firstPaymentDate: '2026-04-02', prices: [{ amount: 200000, effectiveDate: '2026-04-02' }] }),
+    businessDays: true,
+  };
+  const single = (start: string, unit: Cycle['unit'], count = 1): Billing => ({
+    ...plan({ firstPaymentDate: start, cycle: { count, unit } }),
+    businessDays: true,
+  });
+
+  it('moves Saturdays and Sundays to Monday, without drifting', () => {
+    expect(paymentsBetween(mortgage, '2026-01-01', '2026-09-30')).toEqual([
+      '2026-04-02',
+      '2026-05-04',
+      '2026-06-02',
+      '2026-07-02',
+      '2026-08-03',
+      '2026-09-02',
+    ]);
+  });
+
+  it('finds a moved charge from any day around it', () => {
+    for (const from of ['2026-04-03', '2026-05-02', '2026-05-03', '2026-05-04']) {
+      expect(nextPaymentOnOrAfter(mortgage, from)).toBe('2026-05-04');
+      expect(paymentsBetween(mortgage, from, '2026-05-31')).toEqual(['2026-05-04']);
+    }
+    expect(nextPaymentOnOrAfter(mortgage, '2026-05-05')).toBe('2026-06-02');
+    expect(paymentsBetween(mortgage, '2026-05-01', '2026-05-03')).toEqual([]);
+    // Long after the start, searches skip ahead.
+    expect(nextPaymentOnOrAfter(mortgage, '2036-02-03')).toBe('2036-02-04');
+  });
+
+  it('moves the first payment too, except the end of a trial', () => {
+    const saturday = single('2026-05-02', 'month');
+    expect(firstPaymentDate(saturday)).toBe('2026-05-04');
+    expect(firstPaymentDate({ ...saturday, isTrial: true })).toBe('2026-05-02');
+    expect(paymentsBetween({ ...saturday, isTrial: true }, '2026-05-01', '2026-08-31')).toEqual([
+      '2026-05-02',
+      '2026-06-02',
+      '2026-07-02',
+      '2026-08-03',
+    ]);
+  });
+
+  it('can move a charge into the next month', () => {
+    expect(paymentsBetween(single('2026-01-31', 'month'), '2026-01-01', '2026-04-30')).toEqual([
+      '2026-02-02',
+      '2026-03-02',
+      '2026-03-31',
+      '2026-04-30',
+    ]);
+  });
+
+  it('never puts two charges on one day, and leaves cycles too short for it alone', () => {
+    for (let count = 1; count <= 9; count++) {
+      const billing = single('2026-01-03', 'day', count);
+      const dates = paymentsBetween(billing, '2026-01-01', '2026-12-31');
+      expect(new Set(dates).size).toBe(dates.length);
+      // Looking a day at a time finds the same ones.
+      const found = new Set<string>();
+      for (let day = '2026-01-01'; day <= '2026-12-31'; day = addDays(day, 1)) {
+        const next = nextPaymentOnOrAfter(billing, day)!;
+        if (next <= '2026-12-31') found.add(next);
+      }
+      expect([...found]).toEqual(dates);
+    }
+    expect(canMoveWeekends({ count: 2, unit: 'day' })).toBe(false);
+    expect(canMoveWeekends({ count: 1, unit: 'week' })).toBe(true);
+    expect(maxChargeWindowDays({ count: 1, unit: 'week' }, { businessDays: true })).toBe(4);
+  });
+
+  it('tells the scheduled day of a moved charge and back', () => {
+    expect(scheduledDay(mortgage, '2026-05-04')).toBe('2026-05-02');
+    expect(scheduledDay(mortgage, '2026-06-02')).toBe('2026-06-02');
+    expect(scheduledDay(mortgage, '2026-05-11')).toBe('2026-05-11');
+    expect(chargeDay(mortgage, '2026-05-02')).toBe('2026-05-04');
+    expect(chargeDay(mortgage, '2026-05-09')).toBe('2026-05-09');
+    expect(renewedCycleStart(mortgage, '2026-05-04')).toBe('2026-05-04');
+  });
+
+  it('renews early from the scheduled day', () => {
+    // A year from Jun 1, 2026, 30 days early: Sunday, May 2, 2027.
+    const domain: Billing = { ...single('2026-06-01', 'year'), renewsEarlyDays: 30 };
+    expect(nextPaymentOnOrAfter(domain, '2026-06-02')).toBe('2027-05-03');
+    expect(renewedCycleStart(domain, '2027-05-03')).toBe('2027-06-01');
+  });
+
+  it('keeps a last payment moved past the last day', () => {
+    expect(endAfterLastDay(mortgage, '2026-05-02')).toBe('2026-05-05');
+    expect(endAfterLastDay(mortgage, '2026-05-03')).toBe('2026-05-05');
+    expect(endAfterLastDay(mortgage, '2026-05-01')).toBe('2026-05-02');
+    const ending = (end: string): Billing => ({ ...mortgage, periods: [{ ...mortgage.periods[0], end }] });
+    expect(endsMovingWeekends(ending('2026-05-03'))).toEqual(['2026-05-05']);
+    // Cancelled from the Saturday itself, so that charge never counted.
+    expect(endsMovingWeekends(ending('2026-05-02'))).toEqual(['2026-05-02']);
+  });
+
+  it('costs the price in effect on the day it moves to', () => {
+    const raised: Billing = { ...mortgage, prices: [...mortgage.prices, { amount: 210000, effectiveDate: '2026-05-03' }] };
+    expect(chargesBetween(raised, '2026-04-01', '2026-05-31').map((c) => c.amount)).toEqual([200000, 210000]);
+  });
+
+  it('only changes plan once the moved first charge has come', () => {
+    expect(newPeriodProblem(single('2026-05-02', 'month'), 'change', '2026-05-04')).not.toBeNull();
+    expect(newPeriodProblem(single('2026-05-02', 'month'), 'change', '2026-05-05')).toBeNull();
   });
 });

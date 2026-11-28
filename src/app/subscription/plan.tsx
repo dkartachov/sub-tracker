@@ -11,7 +11,16 @@ import { PageHeader } from '@/components/page-header';
 import { ThemedText } from '@/components/themed-text';
 import { nextCharge, startPeriod, useSubscription, type Subscription } from '@/db/subscriptions';
 import { useToday } from '@/hooks/use-today';
-import { formatCycle, lastPeriod, newPeriodProblem, paymentDate, priceOn, type CycleUnit } from '@/lib/billing';
+import {
+  formatCycle,
+  lastPeriod,
+  lastPeriodFirstCharge,
+  newPeriodProblem,
+  paymentDate,
+  priceOn,
+  scheduledDay,
+  type CycleUnit,
+} from '@/lib/billing';
 import { currencyDecimals, formatMoney, moneyInputText, parseMoney, useCurrency } from '@/lib/currency';
 import { addDays, formatDateKey, fromDateKey, type DateKey } from '@/lib/dates';
 import { haptic } from '@/lib/haptics';
@@ -35,11 +44,15 @@ function PlanForm({ sub, kind }: { sub: Subscription; kind: Kind }) {
   const currency = useCurrency();
   const today = useToday();
   const last = lastPeriod(sub);
+  // A plan change has to leave the current one at least its first charge.
+  const earliestChange = addDays(lastPeriodFirstCharge(sub), 1);
 
   const initialDate = (): DateKey => {
     if (kind === 'resume') return last.end && last.end > today ? last.end : today;
-    // Plans usually switch on the next bill.
-    return nextCharge(sub, addDays(last.start, 1) > today ? addDays(last.start, 1) : today)?.date ?? today;
+    // Plans usually switch on the next bill: on its scheduled day, so one moved off a weekend doesn't
+    // move every charge after it too.
+    const next = nextCharge(sub, earliestChange > today ? earliestChange : today);
+    return next ? scheduledDay(sub, next.date) : today;
   };
   const [from, setFrom] = useState(initialDate);
   const [countText, setCountText] = useState(String(last.cycle.count));
@@ -53,7 +66,7 @@ function PlanForm({ sub, kind }: { sub: Subscription; kind: Kind }) {
   const unchanged = kind === 'change' && cycle?.count === last.cycle.count && cycle?.unit === last.cycle.unit;
   const valid = cycle !== null && amount !== null && problem === null && !unchanged;
 
-  const minimumDate = kind === 'resume' ? last.end! : addDays(last.start, 1);
+  const minimumDate = kind === 'resume' ? last.end! : earliestChange;
   const maximumDate = kind === 'change' && last.end ? addDays(last.end, -1) : undefined;
 
   const save = async () => {
@@ -71,10 +84,11 @@ function PlanForm({ sub, kind }: { sub: Subscription; kind: Kind }) {
   };
 
   // One that renews early charges its first renewal ahead of a cycle after the switch.
-  const firstRenewal = cycle && sub.renewsEarlyDays > 0 ? paymentDate({ start: from, cycle }, 1, sub.renewsEarlyDays) : null;
+  const rules = { renewsEarlyDays: sub.renewsEarlyDays, businessDays: sub.businessDays };
+  const firstRenewal = cycle && sub.renewsEarlyDays > 0 ? paymentDate({ start: from, cycle }, 1, rules) : null;
   const summary =
     cycle && amount !== null
-      ? `${formatMoney(withTax(amount, sub.tax), currency)} on ${formatDateKey(from)}, then ${
+      ? `${formatMoney(withTax(amount, sub.tax), currency)} on ${formatDateKey(paymentDate({ start: from, cycle }, 0, rules))}, then ${
           firstRenewal ? `renewing on ${formatDateKey(firstRenewal)} and every ${formatCycle(cycle)} after` : `every ${formatCycle(cycle)}`
         }.`
       : '';

@@ -88,6 +88,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE subscriptions ADD COLUMN kind TEXT NOT NULL DEFAULT 'subscription' CHECK (kind IN ('subscription', 'bill'));
   UPDATE subscriptions SET kind = 'bill' WHERE category = 'utilities';
   `,
+  // For ones only charged on business days (a mortgage): a charge on a weekend moves to the Monday
+  // after. Existing ones stay on their day.
+  `
+  ALTER TABLE subscriptions ADD COLUMN business_days INTEGER NOT NULL DEFAULT 0 CHECK (business_days IN (0, 1));
+  `,
 ];
 
 /** The `user_version` of a fully migrated database. */

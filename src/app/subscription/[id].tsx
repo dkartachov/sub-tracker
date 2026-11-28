@@ -208,6 +208,7 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
         <InfoRow label={isBill ? 'Paid' : 'Billed'} value={formatCycleAdverb(cycle)} />
         {sub.renewsEarlyDays > 0 && <InfoRow label="Renews" value={formatRenewsEarly(sub.renewsEarlyDays)} />}
         {chargeWindow > 0 && <InfoRow label={isBill ? 'Payment day' : 'Charge day'} value={`Up to ${formatChargeWindow(chargeWindow)} late`} />}
+        {sub.businessDays && <InfoRow label="On weekends" value="Moved to Monday" />}
         {sub.tax.rate > 0 && (
           <InfoRow
             label={sub.tax.included ? 'Tax included' : 'Tax added'}

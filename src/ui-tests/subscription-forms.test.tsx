@@ -55,6 +55,7 @@ const netflix: SubscriptionInput = {
   reminderDaysBefore: 3,
   chargeWindowDays: 0,
   renewsEarlyDays: 0,
+  businessDays: false,
   tax: NO_TAX,
   notes: '',
 };
@@ -351,4 +352,26 @@ it('adds one with a discounted first payment, renewing at the regular price', as
     { amount: 800, effectiveDate: today },
     { amount: 1200, effectiveDate: `${Number(today.slice(0, 4)) + 1}${today.slice(4)}` },
   ]);
+});
+
+it('switches a bill to business days, keeping its usual day', async () => {
+  // A Saturday.
+  const id = await createSubscription(mockDb, { ...netflix, kind: 'bill', category: 'housing', firstPaymentDate: '2026-05-02' }, 200000);
+  mockParams = { id: String(id) };
+  await renderScreen(<EditSubscriptionScreen />);
+
+  await fireEvent(await screen.findByLabelText('Business days only'), 'valueChange', true);
+  expect(screen.getByText(/The first payment falls on one, so it's on .*4/)).toBeTruthy();
+  await fireEvent.press(screen.getByText('Save'));
+
+  await waitFor(() => expect(router.back).toHaveBeenCalled());
+  const [sub] = await getSubscriptions(mockDb);
+  expect(sub).toMatchObject({ businessDays: true, periods: [{ start: '2026-05-02' }] });
+});
+
+it('offers business days only for cycles they fit', async () => {
+  await renderScreen(<EditSubscriptionScreen />);
+  expect(screen.getByLabelText('Business days only')).toBeTruthy();
+  await fireEvent.press(screen.getByText('day'));
+  expect(screen.queryByLabelText('Business days only')).toBeNull();
 });

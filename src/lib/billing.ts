@@ -12,8 +12,11 @@
  * Some renew ahead of time (a domain renewed 30 days before it expires): with `renewsEarlyDays`, a
  * period's first charge is still on its start, but each later one comes that many days before the
  * cycle it renews would begin, so a domain bought on Nov 24 renews on Oct 25 every year after.
+ *
+ * Some are only charged on business days (a mortgage): with `businessDays`, a charge scheduled for a
+ * weekend comes on the Monday after. Each is moved on its own, so they keep their scheduled day.
  */
-import { addDays, addMonthsClamped, daysBetween, type DateKey } from './dates';
+import { addDays, addMonthsClamped, daysBetween, nextBusinessDay, type DateKey } from './dates';
 import { withTax, type Tax } from './tax';
 
 export const CYCLE_UNITS = ['day', 'week', 'month', 'year'] as const;
@@ -50,13 +53,31 @@ export type Billing = {
    * period's first charge is on its start regardless. 0 or absent for renewing on the day.
    */
   renewsEarlyDays?: number;
+  /** Whether a charge scheduled for a weekend comes on the Monday after. Absent for on the day. */
+  businessDays?: boolean;
+  /** Whether the first period starts as a free trial ends, which it does on its day, weekends included. */
+  isTrial?: boolean;
 };
 
-type Periods = Pick<Billing, 'periods' | 'renewsEarlyDays'>;
+type Periods = Pick<Billing, 'periods'> & ChargeRules;
+
+/** What decides the day of each charge, besides its period. */
+export type ChargeRules = Pick<Billing, 'renewsEarlyDays' | 'businessDays' | 'isTrial'>;
+
+/** The rules for the charges of the `i`th period: only the first can start from a trial. */
+function rulesFor({ renewsEarlyDays, businessDays, isTrial }: Periods, i: number): ChargeRules {
+  return { renewsEarlyDays, businessDays, isTrial: isTrial && i === 0 };
+}
 
 /** The very first charge (for a trial, the day it converts). */
 export function firstPaymentDate(billing: Periods): DateKey {
-  return billing.periods[0].start;
+  return paymentDate(billing.periods[0], 0, rulesFor(billing, 0));
+}
+
+/** The last period's first charge, which a cancellation or plan change has to come after. */
+export function lastPeriodFirstCharge(billing: Periods): DateKey {
+  const i = billing.periods.length - 1;
+  return paymentDate(billing.periods[i], 0, rulesFor(billing, i));
 }
 
 /** The last period, which a cancellation, a resume or a plan change acts on. */
@@ -129,11 +150,84 @@ function periodStop(periods: BillingPeriod[], i: number): DateKey | null {
 /**
  * The `n`th charge of a period, counting its start as 0. Computed from the start each time, so
  * months don't drift. After the first, each comes `earlyDays` before the cycle it renews begins
- * (see `renewsEarlyDays`), as much of that as fits the cycle.
+ * (see `renewsEarlyDays`), as much of that as fits the cycle. With `businessDays`, one scheduled for
+ * a weekend is moved to the Monday after.
  */
-export function paymentDate(period: Pick<BillingPeriod, 'start' | 'cycle'>, n: number, earlyDays = 0) {
+export function paymentDate(period: Pick<BillingPeriod, 'start' | 'cycle'>, n: number, rules: ChargeRules = {}): DateKey {
+  const date = scheduledDate(period, n, rules);
+  const moves = movesWeekends(period.cycle, rules.businessDays) && !(rules.isTrial && n === 0);
+  return moves ? nextBusinessDay(date) : date;
+}
+
+/** As `paymentDate`, before a weekend moves it. */
+function scheduledDate(period: Pick<BillingPeriod, 'start' | 'cycle'>, n: number, rules: ChargeRules): DateKey {
   const date = cycleStart(period, n);
-  return n === 0 ? date : addDays(date, -earlyDaysFor(period.cycle, earlyDays));
+  return n === 0 ? date : addDays(date, -earlyDaysFor(period.cycle, rules.renewsEarlyDays, rules.businessDays));
+}
+
+/**
+ * Whether weekend charges can move to Monday with `cycle`: its charges have to be 3 days apart or
+ * more, or two could land on the same Monday.
+ */
+export function canMoveWeekends(cycle: Cycle): boolean {
+  return shortestCycleDays(cycle) > WEEKEND_MOVE_DAYS;
+}
+
+function movesWeekends(cycle: Cycle, businessDays = false): boolean {
+  return businessDays && canMoveWeekends(cycle);
+}
+
+/** The furthest a weekend moves a charge: from Saturday to Monday. */
+const WEEKEND_MOVE_DAYS = 2;
+
+/**
+ * The charges of the period `date` falls in that are scheduled by then, from one close before it
+ * on: any charge moved to `date` or past it is among them.
+ */
+function chargesScheduledBy(billing: Periods, date: DateKey) {
+  const i = periodIndexOn(billing, date);
+  const period = billing.periods[i];
+  const rules = rulesFor(billing, i);
+  const charges: { scheduled: DateKey; date: DateKey }[] = [];
+  for (let n = cyclesBefore(period, date); ; n++) {
+    const scheduled = scheduledDate(period, n, rules);
+    if (scheduled > date) return charges;
+    charges.push({ scheduled, date: paymentDate(period, n, rules) });
+  }
+}
+
+/** The day the charge on `date` was scheduled for, before a weekend moved it. `date` itself if it wasn't moved. */
+export function scheduledDay(billing: Periods, date: DateKey): DateKey {
+  return chargesScheduledBy(billing, date).find((charge) => charge.date === date)?.scheduled ?? date;
+}
+
+/** The day the charge scheduled for `day` comes, the other way around from `scheduledDay`. */
+export function chargeDay(billing: Periods, day: DateKey): DateKey {
+  return chargesScheduledBy(billing, day).find((charge) => charge.scheduled === day)?.date ?? day;
+}
+
+/**
+ * The end that keeps every charge scheduled up to `lastDay`: the day after it, or after the charge
+ * when a weekend moves that past it. A mortgage with its last payment on a Saturday ends on Tuesday.
+ */
+export function endAfterLastDay(billing: Periods, lastDay: DateKey): DateKey {
+  const last = chargesScheduledBy(billing, lastDay).reduce((latest, { date }) => (date > latest ? date : latest), lastDay);
+  return addDays(last, 1);
+}
+
+/**
+ * The end of each period once `businessDays` is turned on, so charges counted until then still are:
+ * one just before the end isn't lost to it by moving to Monday. An end that's a plan change stays,
+ * since the next plan takes over on it.
+ */
+export function endsMovingWeekends(billing: Periods): (DateKey | null)[] {
+  return billing.periods.map((period, i) => {
+    if (period.end === null) return null;
+    const next = billing.periods[i + 1]?.start ?? null;
+    const alone = { ...rulesFor(billing, i), businessDays: true, periods: [{ ...period, end: null }] };
+    const end = endAfterLastDay(alone, addDays(period.end, -1));
+    return next !== null && end >= next ? period.end : end;
+  });
 }
 
 /** The day a period's `n`th cycle begins, counting its start as 0: its `n`th charge, if it didn't renew early. */
@@ -165,13 +259,15 @@ const LONGEST_CYCLE_DAYS: Record<CycleUnit, number> = { day: 1, week: 7, month: 
 /** Every charge from `from` to `to`, both included, oldest first. */
 export function paymentsBetween(billing: Periods, from: DateKey, to: DateKey): DateKey[] {
   const dates: DateKey[] = [];
-  const { periods, renewsEarlyDays = 0 } = billing;
+  const { periods } = billing;
   periods.forEach((period, i) => {
+    const rules = rulesFor(billing, i);
     const stop = periodStop(periods, i);
     if (period.start > to || (stop !== null && stop <= from)) return;
-    // Renewing early only brings charges forward, so `cyclesBefore` still never overshoots.
+    // Renewing early only brings charges forward, so `cyclesBefore` still never overshoots. Weekends
+    // move them back by less than the gap between them, so the ones it skips are still before `from`.
     for (let n = cyclesBefore(period, from); ; n++) {
-      const date = paymentDate(period, n, renewsEarlyDays);
+      const date = paymentDate(period, n, rules);
       if (date > to || (stop !== null && date >= stop)) break;
       if (date >= from) dates.push(date);
     }
@@ -189,13 +285,14 @@ export function paymentsLeft(billing: Periods, from: DateKey, end: DateKey): Dat
 
 /** The next charge on or after `from`, or null once cancelled. */
 export function nextPaymentOnOrAfter(billing: Periods, from: DateKey): DateKey | null {
-  const { periods, renewsEarlyDays = 0 } = billing;
+  const { periods } = billing;
   for (let i = 0; i < periods.length; i++) {
     const period = periods[i];
+    const rules = rulesFor(billing, i);
     const stop = periodStop(periods, i);
     if (stop !== null && stop <= from) continue;
     for (let n = cyclesBefore(period, from); ; n++) {
-      const date = paymentDate(period, n, renewsEarlyDays);
+      const date = paymentDate(period, n, rules);
       if (stop !== null && date >= stop) break;
       if (date >= from) return date;
     }
@@ -221,8 +318,9 @@ export function paidPeriodEnd(billing: Periods, today: DateKey): DateKey {
  */
 export function renewedCycleStart(billing: Periods, date: DateKey): DateKey {
   const period = periodOn(billing, date);
-  if (period.start === date) return date;
-  return addDays(date, earlyDaysFor(period.cycle, billing.renewsEarlyDays ?? 0));
+  const scheduled = scheduledDay(billing, date);
+  const earlyDays = earlyDaysFor(period.cycle, billing.renewsEarlyDays, billing.businessDays);
+  return scheduled === period.start || earlyDays === 0 ? date : addDays(scheduled, earlyDays);
 }
 
 /** Whether a charge falls on `date`, ignoring the final cancellation. */
@@ -248,11 +346,11 @@ export function startingPrices(
   period: Pick<BillingPeriod, 'start' | 'cycle'>,
   amount: number,
   firstAmount: number | null = null,
-  renewsEarlyDays = 0
+  rules: ChargeRules = {}
 ): PriceChange[] {
   const first: PriceChange = { amount: firstAmount ?? amount, effectiveDate: period.start };
   if (firstAmount === null || firstAmount === amount) return [first];
-  return [first, { amount, effectiveDate: paymentDate(period, 1, renewsEarlyDays) }];
+  return [first, { amount, effectiveDate: paymentDate(period, 1, rules) }];
 }
 
 export type Charge = {
@@ -293,20 +391,24 @@ export type ExpectedCharge = Charge & { latest: DateKey };
 
 /**
  * The most days late a charge can land with `cycle`: less than the shortest gap between charges,
- * so they can't overlap. Renewing early shortens the gap after a period's first charge.
+ * so they can't overlap. Renewing early shortens the gap after a period's first charge, and a charge
+ * moved off a weekend the gap after it.
  */
-export function maxChargeWindowDays(cycle: Cycle, renewsEarlyDays = 0): number {
-  return Math.max(0, shortestCycleDays(cycle) - 1 - earlyDaysFor(cycle, renewsEarlyDays));
+export function maxChargeWindowDays(cycle: Cycle, { renewsEarlyDays, businessDays }: ChargeRules = {}): number {
+  return Math.max(0, maxRenewsEarlyDays(cycle, businessDays) - earlyDaysFor(cycle, renewsEarlyDays, businessDays));
 }
 
-/** The most days ahead `cycle` can renew: less than the cycle, so each renewal comes after the charge before it. */
-export function maxRenewsEarlyDays(cycle: Cycle): number {
-  return shortestCycleDays(cycle) - 1;
+/**
+ * The most days ahead `cycle` can renew: less than the cycle, so each renewal comes after the charge
+ * before it, even one moved off a weekend.
+ */
+export function maxRenewsEarlyDays(cycle: Cycle, businessDays = false): number {
+  return shortestCycleDays(cycle) - 1 - (movesWeekends(cycle, businessDays) ? WEEKEND_MOVE_DAYS : 0);
 }
 
 /** As much of `earlyDays` as `cycle` allows: a plan changed to a shorter cycle renews as early as it can. */
-function earlyDaysFor(cycle: Cycle, earlyDays: number): number {
-  return Math.min(Math.max(earlyDays, 0), maxRenewsEarlyDays(cycle));
+function earlyDaysFor(cycle: Cycle, earlyDays = 0, businessDays = false): number {
+  return Math.min(Math.max(earlyDays, 0), maxRenewsEarlyDays(cycle, businessDays));
 }
 
 function shortestCycleDays(cycle: Cycle): number {
@@ -390,7 +492,7 @@ export function spentBetween(billing: Billing, from: DateKey, to: DateKey): numb
 
 /**
  * Why a new period can't start on `from`, or null if it can. Resuming needs the last period to have
- * ended by then; a plan change needs `from` after the last period's start and before its end.
+ * ended by then; a plan change needs `from` after the last period's first charge and before its end.
  */
 export function newPeriodProblem(billing: Periods, kind: 'resume' | 'change', from: DateKey): string | null {
   const last = lastPeriod(billing);
@@ -399,7 +501,7 @@ export function newPeriodProblem(billing: Periods, kind: 'resume' | 'change', fr
     if (from < last.end) return 'Pick a day on or after it was cancelled.';
     return null;
   }
-  if (from <= last.start) return 'Pick a day after the current plan started.';
+  if (from <= lastPeriodFirstCharge(billing)) return 'Pick a day after the current plan started.';
   if (last.end !== null && from >= last.end) return 'Pick a day before it ends, or resume it instead.';
   return null;
 }

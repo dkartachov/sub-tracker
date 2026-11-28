@@ -38,6 +38,13 @@ export function addMonthsClamped(key: DateKey, months: number): DateKey {
   return toDateKey(new Date(first.getFullYear(), first.getMonth(), Math.min(d, lastDay)));
 }
 
+/** `key` itself on a weekday, the Monday after on a weekend. Public holidays count as weekdays. */
+export function nextBusinessDay(key: DateKey): DateKey {
+  const weekday = fromDateKey(key).getDay();
+  if (weekday === 6) return addDays(key, 2);
+  return weekday === 0 ? addDays(key, 1) : key;
+}
+
 /** Whole calendar days from `from` to `to` (negative if `to` is earlier). */
 export function daysBetween(from: DateKey, to: DateKey): number {
   const ms = fromDateKey(to).getTime() - fromDateKey(from).getTime();

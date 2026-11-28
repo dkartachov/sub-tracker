@@ -2,16 +2,19 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { toCategory, toKind, type Category, type Kind } from '@/constants/categories';
 import {
+  chargeDay,
   chargedOn,
   chargesLandedBy,
   CYCLE_UNITS,
   endsAfter,
+  endsMovingWeekends,
   firstPaymentDate,
   isDueNow,
   newPeriodProblem,
   nextChargeOnOrAfter,
   nextExpectedCharge,
   priceOn,
+  scheduledDay,
   spentBy,
   startingPrices,
   stoppedSince,
@@ -40,6 +43,8 @@ export type Subscription = Billing & {
    * renewed 30 days before it expires). The first payment is on its day. 0 for renewing on the day.
    */
   renewsEarlyDays: number;
+  /** Whether a charge on a weekend moves to the Monday after (a mortgage). */
+  businessDays: boolean;
   /** Its own rate, filled in from the Settings tax region when it was added. */
   tax: Tax;
   notes: string;
@@ -51,8 +56,8 @@ export type Subscription = Billing & {
 };
 
 /**
- * What the add and edit form sets. `firstPaymentDate` is the first period's start and `cycle` the
- * last period's cycle: with a single period, simply the subscription's. The price only when adding:
+ * What the add and edit form sets. `firstPaymentDate` is the first period's start (before a weekend
+ * moves it, with `businessDays`) and `cycle` the last period's cycle: with a single period, simply the subscription's. The price only when adding:
  * after that it changes through the price history, and the rest of the billing through
  * cancelling, resuming and changing plan.
  */
@@ -82,7 +87,7 @@ export function endsOn(sub: Subscription, today: DateKey = todayKey()): DateKey 
 /** A trial that's been cancelled before it converts, so it'll never charge. */
 export function trialWontConvert(sub: Subscription) {
   const [first] = sub.periods;
-  return sub.isTrial && first.end !== null && first.end <= first.start;
+  return sub.isTrial && first.end !== null && first.end <= firstPaymentDate(sub);
 }
 
 /** The next charge, what it will cost and the cycle it pays for, or null once cancelled. */
@@ -133,6 +138,7 @@ type SubscriptionRow = {
   reminder_days_before: number | null;
   charge_window_days: number;
   renews_early_days: number;
+  business_days: number;
   tax_rate: number;
   price_includes_tax: number;
   notes: string;
@@ -168,6 +174,7 @@ function toSubscription(row: SubscriptionRow, periods: BillingPeriod[], prices: 
     reminderDaysBefore: row.reminder_days_before,
     chargeWindowDays: row.charge_window_days,
     renewsEarlyDays: row.renews_early_days,
+    businessDays: row.business_days === 1,
     tax: { rate: row.tax_rate, included: row.price_includes_tax === 1 },
     notes: row.notes,
     periods,
@@ -187,7 +194,7 @@ function groupBy<Row extends { subscription_id: number }, T>(rows: Row[], map: (
 }
 
 const SELECT_SUBSCRIPTIONS =
-  'SELECT id, name, kind, category, is_trial, reminder_days_before, charge_window_days, renews_early_days, tax_rate, price_includes_tax, notes FROM subscriptions';
+  'SELECT id, name, kind, category, is_trial, reminder_days_before, charge_window_days, renews_early_days, business_days, tax_rate, price_includes_tax, notes FROM subscriptions';
 const SELECT_PERIODS = 'SELECT subscription_id, start_date, cycle_count, cycle_unit, end_date FROM billing_periods';
 const SELECT_PRICES = 'SELECT subscription_id, amount, effective_date FROM price_changes';
 const SELECT_PAID = 'SELECT subscription_id, charge_date FROM paid_charges';
@@ -228,8 +235,8 @@ export async function createSubscription(
   let id = 0;
   await db.withTransactionAsync(async () => {
     const result = await db.runAsync(
-      `INSERT INTO subscriptions (name, kind, category, is_trial, reminder_days_before, charge_window_days, renews_early_days, tax_rate, price_includes_tax, notes, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO subscriptions (name, kind, category, is_trial, reminder_days_before, charge_window_days, renews_early_days, business_days, tax_rate, price_includes_tax, notes, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       input.name,
       input.kind,
       input.category,
@@ -237,6 +244,7 @@ export async function createSubscription(
       input.reminderDaysBefore,
       input.chargeWindowDays,
       input.renewsEarlyDays,
+      input.businessDays ? 1 : 0,
       input.tax.rate,
       input.tax.included ? 1 : 0,
       input.notes,
@@ -252,7 +260,7 @@ export async function createSubscription(
       end
     );
     const period = { start: input.firstPaymentDate, cycle: input.cycle };
-    for (const price of startingPrices(period, amount, firstAmount, input.renewsEarlyDays)) {
+    for (const price of startingPrices(period, amount, firstAmount, input)) {
       await db.runAsync(
         'INSERT INTO price_changes (subscription_id, amount, effective_date) VALUES (?, ?, ?)',
         id,
@@ -267,12 +275,17 @@ export async function createSubscription(
 const FIRST_PERIOD = '(SELECT id FROM billing_periods WHERE subscription_id = ? ORDER BY start_date, id LIMIT 1)';
 const LAST_PERIOD = '(SELECT id FROM billing_periods WHERE subscription_id = ? ORDER BY start_date DESC, id DESC LIMIT 1)';
 
-/** Saves the form: the details, the first period's start and the last period's cycle. */
+/**
+ * Saves the form: the details, the first period's start and the last period's cycle. Charge days
+ * follow from those, so past ones are worked out anew. What's stored by charge day moves along when
+ * `businessDays` is switched.
+ */
 export async function updateSubscription(db: SQLiteDatabase, id: number, input: SubscriptionInput) {
   await db.withTransactionAsync(async () => {
+    const before = await getSubscription(db, id);
     await db.runAsync(
       `UPDATE subscriptions SET name = ?, kind = ?, category = ?, is_trial = ?, reminder_days_before = ?, charge_window_days = ?,
-        renews_early_days = ?, tax_rate = ?, price_includes_tax = ?, notes = ? WHERE id = ?`,
+        renews_early_days = ?, business_days = ?, tax_rate = ?, price_includes_tax = ?, notes = ? WHERE id = ?`,
       input.name,
       input.kind,
       input.category,
@@ -280,6 +293,7 @@ export async function updateSubscription(db: SQLiteDatabase, id: number, input: 
       input.reminderDaysBefore,
       input.chargeWindowDays,
       input.renewsEarlyDays,
+      input.businessDays ? 1 : 0,
       input.tax.rate,
       input.tax.included ? 1 : 0,
       input.notes,
@@ -301,7 +315,52 @@ export async function updateSubscription(db: SQLiteDatabase, id: number, input: 
       id,
       input.firstPaymentDate
     );
+    if (before && before.businessDays !== input.businessDays) await moveStoredDays(db, before, input.businessDays);
   });
+}
+
+/**
+ * After switching `businessDays`, moves what's stored by charge day along with the charges of the
+ * subscription as it was `before`: the ones marked paid, and turning it on, ends that would otherwise
+ * cut off a charge moved past them. Turning it off, price changes from a moved charge take effect on
+ * the day it goes back to, so it costs the same.
+ */
+async function moveStoredDays(db: SQLiteDatabase, before: Subscription, businessDays: boolean) {
+  const moved = (date: DateKey) =>
+    businessDays ? chargeDay({ ...before, businessDays: true }, date) : scheduledDay(before, date);
+
+  for (const date of before.paidCharges) {
+    await db.runAsync(
+      'UPDATE OR REPLACE paid_charges SET charge_date = ? WHERE subscription_id = ? AND charge_date = ?',
+      moved(date),
+      before.id,
+      date
+    );
+  }
+
+  if (!businessDays) {
+    for (const { amount, effectiveDate } of before.prices) {
+      const date = moved(effectiveDate);
+      if (date === effectiveDate) continue;
+      await db.runAsync('DELETE FROM price_changes WHERE subscription_id = ? AND effective_date = ?', before.id, effectiveDate);
+      await insertPriceChange(db, before.id, amount, date);
+    }
+    return;
+  }
+
+  // With the start and cycle just saved.
+  const after = await getSubscription(db, before.id);
+  if (!after) return;
+  const ends = endsMovingWeekends(after);
+  for (const [i, period] of after.periods.entries()) {
+    if (ends[i] === period.end) continue;
+    await db.runAsync(
+      'UPDATE billing_periods SET end_date = ? WHERE subscription_id = ? AND start_date = ?',
+      ends[i],
+      before.id,
+      period.start
+    );
+  }
 }
 
 async function insertPriceChange(db: SQLiteDatabase, id: number, amount: number, effectiveDate: DateKey) {
@@ -359,8 +418,9 @@ export async function startPeriod(
       'SELECT id, subscription_id, start_date, cycle_count, cycle_unit, end_date FROM billing_periods WHERE subscription_id = ? ORDER BY start_date, id',
       id
     );
-    if (rows.length === 0) throw new Error(`No subscription ${id}`);
-    const problem = newPeriodProblem({ periods: rows.map(toPeriod) }, kind, from);
+    const sub = await getSubscription(db, id);
+    if (!sub || rows.length === 0) throw new Error(`No subscription ${id}`);
+    const problem = newPeriodProblem(sub, kind, from);
     if (problem) throw new Error(problem);
 
     const last = rows[rows.length - 1];

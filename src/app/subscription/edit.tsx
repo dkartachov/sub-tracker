@@ -26,7 +26,8 @@ import {
 } from '@/db/subscriptions';
 import { useTheme } from '@/hooks/use-theme';
 import {
-  firstPaymentDate as firstPaymentOf,
+  canMoveWeekends,
+  endAfterLastDay,
   formatChargeWindow,
   formatCycle,
   formatRenewsEarly,
@@ -35,6 +36,8 @@ import {
   maxRenewsEarlyDays,
   paymentDate,
   paymentsBetween,
+  type Billing,
+  type ChargeRules,
   type Cycle,
   type CycleUnit,
 } from '@/lib/billing';
@@ -66,8 +69,8 @@ function dayOptions(standard: number[], saved: number, max: number) {
 }
 
 /** The choices that fit `cycle` (a window can't be as long as the gap between charges), keeping one already saved. */
-function chargeWindowOptions(cycle: Cycle | null, saved: number, renewsEarlyDays: number) {
-  return dayOptions(CHARGE_WINDOW_OPTIONS, saved, cycle ? maxChargeWindowDays(cycle, renewsEarlyDays) : 0);
+function chargeWindowOptions(cycle: Cycle | null, saved: number, rules: ChargeRules) {
+  return dayOptions(CHARGE_WINDOW_OPTIONS, saved, cycle ? maxChargeWindowDays(cycle, rules) : 0);
 }
 
 function chargeWindowLabel(days: number) {
@@ -122,7 +125,7 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
   const existingCycle = existing && lastPeriod(existing).cycle;
   const [cycleCountText, setCycleCountText] = useState(String(existingCycle?.count ?? 1));
   const [cycleUnit, setCycleUnit] = useState<CycleUnit>(existingCycle?.unit ?? 'month');
-  const [firstPaymentDate, setFirstPaymentDate] = useState(existing ? firstPaymentOf(existing) : todayKey());
+  const [firstPaymentDate, setFirstPaymentDate] = useState(existing ? existing.periods[0].start : todayKey());
   const [trialSwitch, setTrialSwitch] = useState(existing?.isTrial ?? false);
   const [category, setCategory] = useState<Category>(existing?.category ?? KIND_CATEGORIES[kind][0]);
   const [reminder, setReminder] = useState<ReminderOption>(
@@ -130,6 +133,7 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
   );
   const [chargeWindow, setChargeWindow] = useState(existing?.chargeWindowDays ?? 0);
   const [renewsEarly, setRenewsEarly] = useState(existing?.renewsEarlyDays ?? 0);
+  const [businessDaysSwitch, setBusinessDaysSwitch] = useState(existing?.businessDays ?? false);
   const [notes, setNotes] = useState(existing?.notes ?? '');
   // Adding only: a discounted first payment, after which the regular price applies.
   const [introSwitch, setIntroSwitch] = useState(false);
@@ -157,9 +161,18 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
   const shownPrice = existing ? typedPrice(existing) : price;
   const cycle = parseCycle(cycleCountText, cycleUnit);
   const multiplePeriods = (existing?.periods.length ?? 0) > 1;
+  // Moving weekend charges to Monday needs a few days between them, so it's not for daily plans.
+  const showBusinessDays = cycle !== null && canMoveWeekends(cycle);
+  const businessDays = showBusinessDays && businessDaysSwitch;
+  // With several periods, the first keeps its own cycle.
+  const firstCycle = multiplePeriods ? existing!.periods[0].cycle : cycle;
+  // When the first payment is really taken, which a weekend can move.
+  const firstCharge = firstCycle
+    ? paymentDate({ start: firstPaymentDate, cycle: firstCycle }, 0, { businessDays, isTrial })
+    : firstPaymentDate;
   // The first period has to keep at least its first charge before the next one takes over.
   const firstPeriodEnd = multiplePeriods ? existing!.periods[0].end : null;
-  const firstPaymentValid = firstPeriodEnd === null || firstPaymentDate < firstPeriodEnd;
+  const firstPaymentValid = firstPeriodEnd === null || firstCharge < firstPeriodEnd;
   const introPriceValid = !hasIntroPrice || introPrice !== null;
   const endsOnSetDay = isBill && !existing && hasLastPayment;
   const lastPaymentValid = !endsOnSetDay || lastPaymentDate >= firstPaymentDate;
@@ -173,35 +186,36 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
     lastPaymentValid;
   const suggestions = existing ? [] : suggestTemplates(name, kind);
   const savedRenewsEarly = existing?.renewsEarlyDays ?? 0;
-  const renewsEarlyMax = cycle ? maxRenewsEarlyDays(cycle) : 0;
+  const renewsEarlyMax = cycle ? maxRenewsEarlyDays(cycle, businessDays) : 0;
   const renewsEarlyOptions = dayOptions(RENEWS_EARLY_OPTIONS, savedRenewsEarly, renewsEarlyMax);
   const showRenewsEarly =
     !isBill && renewsEarlyOptions.length > 1 && (renewsEarlyMax >= RENEWS_EARLY_SHOWN_FROM || savedRenewsEarly > 0);
   // One left too early for a shorter cycle renews on the day.
   const renewsEarlyDays = showRenewsEarly && renewsEarlyOptions.includes(renewsEarly) ? renewsEarly : 0;
-  const windowOptions = chargeWindowOptions(cycle, existing?.chargeWindowDays ?? 0, renewsEarlyDays);
+  const rules: ChargeRules = { renewsEarlyDays, businessDays, isTrial };
+  const windowOptions = chargeWindowOptions(cycle, existing?.chargeWindowDays ?? 0, rules);
   // A daily plan, or a window left too long by a shorter cycle or an early renewal, charges on the day.
   const chargeWindowDays = windowOptions.includes(chargeWindow) ? chargeWindow : 0;
   // The first two renewals, to show what renewing early means. Only with one plan: after a plan
   // change the renewals follow the later plans.
   const renewals =
     cycle && renewsEarlyDays > 0 && !multiplePeriods
-      ? [1, 2].map((n) => formatDateKey(paymentDate({ start: firstPaymentDate, cycle }, n, renewsEarlyDays)))
+      ? [1, 2].map((n) => formatDateKey(paymentDate({ start: firstPaymentDate, cycle }, n, rules)))
       : null;
   // What the intro discount comes to: the first payment at its price, then the regular one.
   const introSummary =
     cycle && price !== null && introPrice !== null
-      ? `${formatMoney(withTax(introPrice, tax), currency)} on ${formatDateKey(firstPaymentDate)}, then ${formatMoney(
+      ? `${formatMoney(withTax(introPrice, tax), currency)} on ${formatDateKey(firstCharge)}, then ${formatMoney(
           withTax(price, tax),
           currency
-        )} from ${formatDateKey(paymentDate({ start: firstPaymentDate, cycle }, 1, renewsEarlyDays))}.`
+        )} from ${formatDateKey(paymentDate({ start: firstPaymentDate, cycle }, 1, rules))}.`
       : null;
   // How many payments a bill ending on a set day makes, and the real last one: the last payment
   // day on or before the one picked.
-  const payments =
-    endsOnSetDay && cycle && lastPaymentValid
-      ? paymentsBetween({ periods: [{ start: firstPaymentDate, cycle, end: null }] }, firstPaymentDate, lastPaymentDate)
-      : [];
+  const newBill: Billing | null =
+    endsOnSetDay && cycle ? { periods: [{ start: firstPaymentDate, cycle, end: null }], prices: [], businessDays } : null;
+  const end = newBill && lastPaymentValid ? endAfterLastDay(newBill, lastPaymentDate) : null;
+  const payments = newBill && end ? paymentsBetween(newBill, firstPaymentDate, addDays(end, -1)) : [];
 
   const applyTemplate = (template: SubscriptionTemplate) => {
     setName(template.name);
@@ -223,12 +237,13 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
       reminderDaysBefore: reminder === -1 ? null : reminder,
       chargeWindowDays,
       renewsEarlyDays,
+      businessDays,
       tax,
       notes: notes.trim(),
     };
     try {
       if (existing) await updateSubscription(db, existing.id, input);
-      else await createSubscription(db, input, price!, introPrice, endsOnSetDay ? addDays(lastPaymentDate, 1) : null);
+      else await createSubscription(db, input, price!, introPrice, end);
       haptic.success();
       // Asked here, when a reminder has just been set up, rather than out of nowhere at launch.
       if (input.reminderDaysBefore !== null) requestNotificationPermission().catch(console.warn);
@@ -405,6 +420,31 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
           )
         )}
       </Field>
+
+      {showBusinessDays && (
+        <View style={styles.switchRow}>
+          <View style={styles.switchText}>
+            <ThemedText type="smallBold">Business days only</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {!businessDays
+                ? `A ${isBill ? 'payment' : 'charge'} that falls on a weekend moves to the Monday after.`
+                : firstCharge !== firstPaymentDate
+                  ? `Weekends move to Monday. The first ${isBill ? 'payment' : 'charge'} falls on one, so it's on ${formatDateKey(firstCharge)}.`
+                  : 'Weekends move to Monday. Set the first payment to its usual day, like the 2nd, not one it was moved to.'}
+            </ThemedText>
+          </View>
+          <Switch
+            value={businessDaysSwitch}
+            onValueChange={(value) => {
+              haptic.select();
+              setBusinessDaysSwitch(value);
+            }}
+            trackColor={{ true: theme.tint, false: theme.border }}
+            thumbColor={theme.backgroundElement}
+            accessibilityLabel="Business days only"
+          />
+        </View>
+      )}
 
       {isBill && !existing && (
         <>

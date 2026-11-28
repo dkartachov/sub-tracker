@@ -71,6 +71,7 @@ const netflix: SubscriptionInput = {
   reminderDaysBefore: 3,
   chargeWindowDays: 0,
   renewsEarlyDays: 0,
+  businessDays: false,
   tax: NO_TAX,
   notes: '',
 };

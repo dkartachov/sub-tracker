@@ -14,9 +14,10 @@ import { useToday } from '@/hooks/use-today';
 import {
   chargedOn,
   chargesOn,
+  endAfterLastDay,
   finalEnd,
   firstPaymentDate,
-  lastPeriod,
+  lastPeriodFirstCharge,
   paidPeriodEnd,
   paymentsLeft,
   renewedCycleStart,
@@ -50,7 +51,7 @@ function CancelForm({ sub }: { sub: Subscription }) {
   const isTrial = statusOf(withoutFinalEnd(sub), today) === 'trial';
   // After a resume or plan change, the cancellation ends the latest period, so it has to come after
   // that period's first charge. The first period can be called off before it charges (a trial).
-  const earliest = sub.periods.length > 1 ? addDays(lastPeriod(sub).start, 1) : null;
+  const earliest = sub.periods.length > 1 ? addDays(lastPeriodFirstCharge(sub), 1) : null;
   // A charge today (a trial's first one included) has most likely gone through already.
   const chargedToday = !isTrial && chargesOn(sub, today);
   const options: When[] = isTrial ? ['today', 'other'] : ['today', 'periodEnd', 'other'];
@@ -85,7 +86,7 @@ function CancelForm({ sub }: { sub: Subscription }) {
 
   const future = chosen > today;
   const effect = !valid
-    ? `Pick a day after ${formatDateKey(lastPeriod(sub).start)}, when it last started charging.`
+    ? `Pick a day after ${formatDateKey(lastPeriodFirstCharge(sub))}, when it last started charging.`
     : isTrial
       ? chosen <= firstPayment
         ? `The trial won't turn into a paid plan, so the ${formatMoney(chargedOn(sub, firstPayment), currency)} first charge won't be counted.`
@@ -149,13 +150,13 @@ function EndBillForm({ sub }: { sub: Subscription }) {
   const endedOn = finalEnd(sub);
   const running = withoutFinalEnd(sub);
   // After a resume or plan change, the end has to come after that period's first payment.
-  const earliestEnd = sub.periods.length > 1 ? addDays(lastPeriod(sub).start, 1) : null;
+  const earliestEnd = sub.periods.length > 1 ? addDays(lastPeriodFirstCharge(sub), 1) : null;
   const [when, setWhen] = useState<BillEnd>(endedOn === today ? 'now' : 'last');
   // The last payment is the day before it ends. A new end starts from the next payment.
   const [lastPayment, setLastPayment] = useState<DateKey>(endedOn ? addDays(endedOn, -1) : paidPeriodEnd(sub, today));
   const [saving, setSaving] = useState(false);
 
-  const chosen = when === 'now' ? today : addDays(lastPayment, 1);
+  const chosen = when === 'now' ? today : endAfterLastDay(running, lastPayment);
   const valid = earliestEnd === null || chosen >= earliestEnd;
   const left = paymentsLeft(running, today, chosen);
   const paidToday = chargesOn(sub, today);
@@ -174,13 +175,13 @@ function EndBillForm({ sub }: { sub: Subscription }) {
   };
 
   const effect = !valid
-    ? `Pick a day on or after ${formatDateKey(lastPeriod(sub).start)}, when it last started.`
+    ? `Pick a day on or after ${formatDateKey(lastPeriodFirstCharge(sub))}, when it last started.`
     : when === 'now'
       ? paidToday
         ? `Today's ${formatMoney(chargedOn(sub, today), currency)} payment won't be counted either. If it's been paid, pick “After a last payment” and today's date.`
         : `No payments are counted from today on. Payments before it stay in what you've spent.`
       : left.length === 0
-        ? `No payments are counted after ${formatDateKey(lastPayment)}. Payments before it stay in what you've spent.`
+        ? `No payments are counted after ${formatDateKey(addDays(chosen, -1))}. Payments before it stay in what you've spent.`
         : `${left.length === 1 ? 'One payment is' : `${left.length} payments are`} left, the last on ${formatDateKey(left[left.length - 1])}. None are counted after it.`;
 
   return (

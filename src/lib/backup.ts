@@ -31,9 +31,10 @@ import { NO_TAX, TAX_RATE_SCALE, type Tax } from './tax';
  * version 2 has `periods`. Version 3 adds `chargeWindowDays`, 0 for older ones. Version 4 adds
  * `tax`, none for older ones. Version 5 adds `paidCharges`, none for older ones. Version 6 adds
  * `renewsEarlyDays`, 0 for older ones. Version 7 adds `kind`: older ones are bills by their
- * category (utilities), like the migration that added it. All seven restore.
+ * category (utilities), like the migration that added it. Version 8 adds `businessDays`, off for
+ * older ones. All eight restore.
  */
-export const BACKUP_VERSION = 7;
+export const BACKUP_VERSION = 8;
 
 const BACKUP_APP = 'subtracker';
 
@@ -130,7 +131,7 @@ function parseTax(tax: unknown, label: string): Tax {
 function parseSubscription(value: unknown, index: number, version: number): BackupSubscription {
   const where = `Subscription ${index + 1}`;
   if (!isObject(value)) fail(`${where} is unreadable.`);
-  const { name, kind, category, isTrial, reminderDaysBefore, chargeWindowDays, renewsEarlyDays, tax, notes, prices, paidCharges } = value;
+  const { name, kind, category, isTrial, reminderDaysBefore, chargeWindowDays, renewsEarlyDays, businessDays, tax, notes, prices, paidCharges } = value;
 
   if (typeof name !== 'string' || name.trim() === '') fail(`${where} has no name.`);
   const label = `“${name}”`;
@@ -156,6 +157,7 @@ function parseSubscription(value: unknown, index: number, version: number): Back
   if (version >= 6 && (typeof renewsEarlyDays !== 'number' || !Number.isInteger(renewsEarlyDays) || renewsEarlyDays < 0)) {
     fail(`${label} has an unreadable early renewal.`);
   }
+  if (version >= 8 && typeof businessDays !== 'boolean') fail(`${label} doesn't say whether it's charged on business days.`);
   const parsedTax: Tax = version >= 4 ? parseTax(tax, label) : NO_TAX;
   if (typeof notes !== 'string') fail(`${label} has unreadable notes.`);
   if (!Array.isArray(prices) || prices.length === 0) fail(`${label} has no price.`);
@@ -186,6 +188,7 @@ function parseSubscription(value: unknown, index: number, version: number): Back
     reminderDaysBefore: reminderDaysBefore as number | null,
     chargeWindowDays: version >= 3 ? (chargeWindowDays as number) : 0,
     renewsEarlyDays: version >= 6 ? (renewsEarlyDays as number) : 0,
+    businessDays: version >= 8 ? (businessDays as boolean) : false,
     tax: parsedTax,
     notes,
     prices: parsedPrices,
@@ -203,7 +206,7 @@ export function parseBackup(text: string): Backup {
   }
   if (!isObject(data) || data.app !== BACKUP_APP) fail("This isn't a Subtracker backup.");
   const { version } = data;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== BACKUP_VERSION) fail('This backup is from a newer version of Subtracker. Update the app, then try again.');
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== BACKUP_VERSION) fail('This backup is from a newer version of Subtracker. Update the app, then try again.');
   if (!CURRENCIES.includes(data.currency as Currency)) fail('This backup has an unknown currency.');
   if (!Array.isArray(data.subscriptions)) fail('This backup has no subscriptions list.');
 

@@ -14,6 +14,7 @@ const gym: SubscriptionInput = {
   reminderDaysBefore: null,
   chargeWindowDays: 0,
   renewsEarlyDays: 0,
+  businessDays: false,
   tax: NO_TAX,
   notes: '',
 };
