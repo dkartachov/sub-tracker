@@ -4,12 +4,15 @@ import { StyleSheet, View } from 'react-native';
 
 import { Spacing, type ThemeColor } from '@/constants/theme';
 
+import { LabelWithInfo } from './info';
 import { ScrollPosition } from './scroll-view';
 import { ThemedText } from './themed-text';
 
 type PageHeaderProps = {
   title: string;
   subtitle?: string;
+  /** An explanation behind an ⓘ after the subtitle. */
+  info?: string;
   /** Small uppercase line above the title. */
   eyebrow?: string;
   eyebrowColor?: ThemeColor;
@@ -38,6 +41,7 @@ function useOptionalNavigation() {
 export function PageHeader({
   title,
   subtitle,
+  info,
   eyebrow,
   eyebrowColor = 'tint',
   action,
@@ -78,7 +82,13 @@ export function PageHeader({
         <ThemedText type="title" accessibilityRole="header">
           {title}
         </ThemedText>
-        {subtitle && <ThemedText themeColor="textSecondary">{subtitle}</ThemedText>}
+        {subtitle && (
+          <LabelWithInfo label={title} info={info}>
+            <ThemedText themeColor="textSecondary" style={styles.subtitle}>
+              {subtitle}
+            </ThemedText>
+          </LabelWithInfo>
+        )}
       </View>
       {action}
     </View>
@@ -95,5 +105,8 @@ const styles = StyleSheet.create({
   text: {
     flex: 1,
     gap: Spacing.one,
+  },
+  subtitle: {
+    flexShrink: 1,
   },
 });

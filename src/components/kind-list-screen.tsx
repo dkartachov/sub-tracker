@@ -32,7 +32,7 @@ const SEARCH_FROM = 6;
 
 const EMPTY_TEXT: Record<Kind, string> = {
   subscription: "You're not tracking any subscriptions yet.",
-  bill: 'Add your mortgage or rent, insurance, internet and other bills. They have their own totals, apart from your subscriptions.',
+  bill: 'No bills yet.',
 };
 
 /** The Subscriptions tab, or the Bills tab: the running ones of that kind, then the cancelled or ended ones. */
@@ -100,7 +100,7 @@ export function KindListScreen({ kind }: { kind: Kind }) {
                 next
                   ? `${next.isTrialEnd ? `Trial ends ${formatUpcomingDay(next.date, today)}` : `${isBill ? 'Due' : 'Renews'} ${formatUpcomingWindow(next.date, next.latest, today)}`}${ends ? `, ends ${formatShortDate(ends, today)}` : ''}`
                   : ends
-                    ? `Ends ${formatUpcomingDay(ends, today)}, no more ${isBill ? 'payments' : 'charges'}`
+                    ? `Ends ${formatUpcomingDay(ends, today)}`
                     : ''
               }
               amount={money(price)}

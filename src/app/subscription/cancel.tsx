@@ -95,13 +95,12 @@ function CancelForm({ sub }: { sub: Subscription }) {
         ? `It keeps running until ${formatDateKey(chosen)}, with no charges counted from that day on.`
         : chosen === today && chargedToday
           ? `Today's ${formatMoney(chargedOn(sub, today), currency)} charge won't be counted either. If it's already gone through, pick “When paid period ends” to keep it.`
-          : `No charges are counted from ${chosen === today ? 'today' : formatDateKey(chosen)} on. Charges before it stay in what you've spent.`;
+          : `No charges are counted from ${chosen === today ? 'today' : formatDateKey(chosen)} on.`;
 
   return (
     <FormScreen>
       <PageHeader
         title={cancelledOn ? 'Change cancellation' : `Cancel ${sub.name}`}
-        subtitle="From which day is nothing charged? You can resume it later."
       />
 
       <Field label="Charges stop">
@@ -109,22 +108,17 @@ function CancelForm({ sub }: { sub: Subscription }) {
         {when === 'periodEnd' && (
           <ThemedText type="small" themeColor="textSecondary">
             {runsOut === periodEnd
-              ? `You keep access until ${formatDateKey(periodEnd)}, the day it would have charged next.`
-              : `It won't renew on ${formatDateKey(periodEnd)}, and you keep it until ${formatDateKey(runsOut)}, when what you paid for runs out.`}
+              ? `Access until ${formatDateKey(periodEnd)}.`
+              : `It won't renew on ${formatDateKey(periodEnd)}. Access until ${formatDateKey(runsOut)}.`}
           </ThemedText>
         )}
         {when === 'other' && (
-          <>
-            <DateField
-              value={otherDate}
-              onChange={setOtherDate}
-              defaultDate={new Date()}
-              minimumDate={earliest ? fromDateKey(earliest) : undefined}
-            />
-            <ThemedText type="small" themeColor="textSecondary">
-              A past day if you cancelled a while ago and are only noting it now.
-            </ThemedText>
-          </>
+          <DateField
+            value={otherDate}
+            onChange={setOtherDate}
+            defaultDate={new Date()}
+            minimumDate={earliest ? fromDateKey(earliest) : undefined}
+          />
         )}
       </Field>
 
@@ -179,16 +173,15 @@ function EndBillForm({ sub }: { sub: Subscription }) {
     : when === 'now'
       ? paidToday
         ? `Today's ${formatMoney(chargedOn(sub, today), currency)} payment won't be counted either. If it's been paid, pick “After a last payment” and today's date.`
-        : `No payments are counted from today on. Payments before it stay in what you've spent.`
+        : 'No payments are counted from today on.'
       : left.length === 0
-        ? `No payments are counted after ${formatDateKey(addDays(chosen, -1))}. Payments before it stay in what you've spent.`
+        ? `No payments are counted after ${formatDateKey(addDays(chosen, -1))}.`
         : `${left.length === 1 ? 'One payment is' : `${left.length} payments are`} left, the last on ${formatDateKey(left[left.length - 1])}. None are counted after it.`;
 
   return (
     <FormScreen>
       <PageHeader
         title={endedOn ? 'Change end date' : `End ${sub.name}`}
-        subtitle="A mortgage or loan paid off, a lease that ends, a provider you've left. You can restart it later."
       />
 
       <Field label="Payments stop">

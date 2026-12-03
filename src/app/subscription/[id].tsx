@@ -188,14 +188,7 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
             }
           />
         )}
-        {dueNow && (
-          <>
-            <Button title="Mark as paid" variant="secondary" onPress={markPaid} />
-            <ThemedText type="small" themeColor="textSecondary">
-              {isBill ? 'Already paid?' : 'Already charged?'} Marking it paid stops it showing as due. Totals count it either way.
-            </ThemedText>
-          </>
-        )}
+        {dueNow && <Button title="Mark as paid" variant="secondary" onPress={markPaid} />}
         {paidUntil !== null && paidUntil !== next?.date && <InfoRow label="Paid until" value={formatDateKey(paidUntil)} />}
         {ends && <InfoRow label="Ends" value={dueDay(ends, ends, today)} />}
         {left.length > 0 && (
@@ -238,6 +231,7 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
 
       <Section
         title="Price history"
+        info={history.length > 1 ? 'Long press a change to remove it.' : undefined}
         action={
           <PressableScale
             accessibilityRole="button"
@@ -266,14 +260,9 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
             {change.previous !== undefined && <PriceDelta from={change.previous} to={change.amount} />}
           </PressableScale>
         ))}
-        {(history.length > 1 || (sub.tax.rate > 0 && !sub.tax.included)) && (
+        {sub.tax.rate > 0 && !sub.tax.included && (
           <ThemedText type="small" themeColor="textSecondary">
-            {[
-              sub.tax.rate > 0 && !sub.tax.included && `Prices before the ${formatTaxRate(sub.tax.rate)} tax added on top.`,
-              history.length > 1 && 'Long press a change to remove it.',
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            Before tax
           </ThemedText>
         )}
       </Section>
@@ -323,10 +312,10 @@ function TrialNotice({ sub, today }: { sub: Subscription; today: DateKey }) {
   if (daysLeft > 0) {
     const lastFreeDay = addDays(firstPayment, -1);
     title = daysLeft === 1 ? 'Last free day: cancel today to pay nothing' : `${daysLeft} free days left`;
-    body = `It's free until ${formatDateKey(lastFreeDay)}. Unless you cancel by then, ${amount} is charged on ${formatDateKey(firstPayment)}.`;
+    body = `${amount} on ${formatDateKey(firstPayment)} unless you cancel by ${formatDateKey(lastFreeDay)}.`;
   } else if (sub.periods.length === 1 && sub.periods[0].end === null && -daysLeft < RECENTLY_CONVERTED_DAYS) {
     title = 'Your free trial has ended';
-    body = `It turned paid ${daysLeft === 0 ? 'today' : `on ${formatDateKey(firstPayment)}`}, at ${amount} per ${formatCycle(firstCharge.cycle)}. Cancel it if you didn't mean to keep it.`;
+    body = `It turned paid ${daysLeft === 0 ? 'today' : `on ${formatDateKey(firstPayment)}`}, at ${amount} per ${formatCycle(firstCharge.cycle)}.`;
   } else {
     return null;
   }
@@ -426,7 +415,7 @@ function BillingHistory({ sub, today }: { sub: Subscription; today: DateKey }) {
   const periods = sub.periods.map((period, i) => ({ period, i })).reverse();
 
   return (
-    <Section title="Billing history">
+    <Section title="Billing history" info="Long press a later plan or a resume to remove it.">
       {periods.map(({ period, i }) => (
         <PressableScale
           key={period.start}
@@ -442,9 +431,6 @@ function BillingHistory({ sub, today }: { sub: Subscription; today: DateKey }) {
           </View>
         </PressableScale>
       ))}
-      <ThemedText type="small" themeColor="textSecondary">
-        Long press a later plan or a resume to remove it.
-      </ThemedText>
     </Section>
   );
 }

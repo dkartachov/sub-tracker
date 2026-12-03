@@ -4,15 +4,18 @@ import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
+import { LabelWithInfo } from './info';
 import { ThemedText } from './themed-text';
 
-/** A labelled form row. */
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+/** A labelled form row, with an optional explanation behind an ⓘ next to the label. */
+export function Field({ label, info, children }: { label: string; info?: string; children: ReactNode }) {
   return (
     <View style={styles.field}>
-      <ThemedText type="eyebrow" themeColor="textSecondary">
-        {label}
-      </ThemedText>
+      <LabelWithInfo label={label} info={info}>
+        <ThemedText type="eyebrow" themeColor="textSecondary">
+          {label}
+        </ThemedText>
+      </LabelWithInfo>
       {children}
     </View>
   );

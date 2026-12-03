@@ -10,7 +10,7 @@ import { PressableScale } from '@/components/pressable-scale';
 import { ScrollView } from '@/components/scroll-view';
 import { offerToApplyTax } from '@/components/tax-default-change';
 import { ThemedText } from '@/components/themed-text';
-import { TAX_RATES_CHECKED, TAX_REGIONS, taxRegion, type TaxRegion } from '@/constants/tax-regions';
+import { TAX_RATES_CHECKED, TAX_REGIONS, type TaxRegion } from '@/constants/tax-regions';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
@@ -23,8 +23,7 @@ const OPTIONS: (TaxRegion | null)[] = [null, ...TAX_REGIONS];
 /** How much of the row above stays in view when the list opens scrolled to the selected one. */
 const SCROLL_CONTEXT = 96;
 
-function describe(region: TaxRegion | null) {
-  if (!region) return 'Prices are what you type.';
+function describe(region: TaxRegion) {
   const rate = region.rate === null ? 'You type the rate' : formatTaxRate(region.rate);
   return `${rate} ${region.taxName}, ${region.included ? 'included in prices' : 'added on top'}`;
 }
@@ -49,8 +48,6 @@ export default function TaxRegionScreen() {
     offerToApplyTax(db, previous, getDefaultTax()).catch(console.warn);
   };
 
-  const current = taxRegion(selected);
-
   return (
     // A plain scroll view: a few dozen short rows don't need virtualizing, and every row re-renders
     // with the selection.
@@ -61,11 +58,9 @@ export default function TaxRegionScreen() {
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.four }]}>
       <PageHeader
         title="Tax region"
-        subtitle={`Fills in the tax on new subscriptions. Standard rates as of ${TAX_RATES_CHECKED}: check yours, and change any subscription's rate in its form.`}
+        subtitle={`Standard rates as of ${TAX_RATES_CHECKED}.`}
+        info="Fills in the tax on new subscriptions. Check your own rate, and change any subscription's rate in its form."
       />
-      <ThemedText type="smallBold" themeColor="tint" style={styles.current}>
-        {current ? `Selected: ${current.name}` : 'No region selected'}
-      </ThemedText>
       <View
         accessibilityRole="radiogroup"
         style={styles.list}
@@ -98,9 +93,11 @@ export default function TaxRegionScreen() {
                 <ThemedText type="smallBold" themeColor={isSelected ? 'tint' : 'text'}>
                   {item?.name ?? 'No tax'}
                 </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {describe(item)}
-                </ThemedText>
+                {item && (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {describe(item)}
+                  </ThemedText>
+                )}
               </View>
               <View
                 style={[
@@ -122,11 +119,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.screen,
     paddingTop: Spacing.three,
   },
-  current: {
-    marginTop: Spacing.three,
-    marginBottom: Spacing.two,
-  },
   list: {
+    marginTop: Spacing.three,
     gap: Spacing.one,
   },
   row: {

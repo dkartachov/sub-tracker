@@ -71,7 +71,7 @@ export default function RestoreScreen() {
     <FormScreen>
       <PageHeader
         title="Restore a backup"
-        subtitle="Paste the text from “Export backup”. It replaces everything here, and sets the currency to the backup's."
+        subtitle="Paste an exported backup. It replaces all your data."
       />
 
       <Field label="Backup">

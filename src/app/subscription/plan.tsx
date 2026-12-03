@@ -99,8 +99,8 @@ function PlanForm({ sub, kind }: { sub: Subscription; kind: Kind }) {
         title={kind === 'resume' ? `${sub.kind === 'bill' ? 'Restart' : 'Resume'} ${sub.name}` : 'Change plan'}
         subtitle={
           kind === 'resume'
-            ? `${sub.kind === 'bill' ? 'Ended' : 'Cancelled'} since ${formatDateKey(last.end!)}. Nothing is counted for the time in between.`
-            : `${sub.name}, now every ${formatCycle(last.cycle)}. Charges before the switch keep the old plan.`
+            ? `${sub.kind === 'bill' ? 'Ended' : 'Cancelled'} since ${formatDateKey(last.end!)}.`
+            : `${sub.name}, now every ${formatCycle(last.cycle)}.`
         }
       />
 

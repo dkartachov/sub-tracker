@@ -10,6 +10,7 @@ import { CycleField, parseCycle } from '@/components/cycle-field';
 import { DateField } from '@/components/date-field';
 import { Field, TextField } from '@/components/field';
 import { FormScreen } from '@/components/form-screen';
+import { LabelWithInfo } from '@/components/info';
 import { PageHeader } from '@/components/page-header';
 import { ScrollView } from '@/components/scroll-view';
 import { ThemedText } from '@/components/themed-text';
@@ -86,7 +87,7 @@ function renewsEarlyLabel(days: number) {
 /** What the tax comes to on `price`, or where the rate came from when there's no price to show it on. */
 function taxHint(price: number | null, tax: Tax, currency: Currency, regionName: string | null) {
   if (tax.rate === 0) {
-    return regionName ? 'None for this one.' : 'Pick your tax region in Settings to fill this in for new subscriptions.';
+    return regionName ? '' : 'Set a default in Settings.';
   }
   if (price === null) return tax.included ? 'The price includes it.' : "It's added on top of the price.";
   const money = (minor: number) => formatMoney(minor, currency);
@@ -287,24 +288,12 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
           </Field>
 
           {!isBill && (
-            <View style={styles.switchRow}>
-              <View style={styles.switchText}>
-                <ThemedText type="smallBold">Discounted first payment</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  An intro price, like a domain&apos;s first year. Renewals are at the regular price.
-                </ThemedText>
-              </View>
-              <Switch
-                value={introSwitch}
-                onValueChange={(value) => {
-                  haptic.select();
-                  setIntroSwitch(value);
-                }}
-                trackColor={{ true: theme.tint, false: theme.border }}
-                thumbColor={theme.backgroundElement}
-                accessibilityLabel="Discounted first payment"
-              />
-            </View>
+            <SwitchRow
+              title="Discounted first payment"
+              info="An intro price, like a domain's first year. Renewals are at the regular price."
+              value={introSwitch}
+              onValueChange={setIntroSwitch}
+            />
           )}
 
           {hasIntroPrice && (
@@ -339,31 +328,21 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
             Type a rate under 100, like 21 or 8.1.
           </ThemedText>
         ) : (
-          <ThemedText type="small" themeColor="textSecondary">
-            {taxHint(shownPrice, tax, currency, region?.name ?? null)}
-          </ThemedText>
+          taxHint(shownPrice, tax, currency, region?.name ?? null) !== '' && (
+            <ThemedText type="small" themeColor="textSecondary">
+              {taxHint(shownPrice, tax, currency, region?.name ?? null)}
+            </ThemedText>
+          )
         )}
       </Field>
 
       {tax.rate > 0 && (
-        <View style={styles.switchRow}>
-          <View style={styles.switchText}>
-            <ThemedText type="smallBold">Price includes tax</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              Usual for VAT and GST. Turn off where tax is added at checkout, like US and Canadian sales tax.
-            </ThemedText>
-          </View>
-          <Switch
-            value={taxIncluded}
-            onValueChange={(value) => {
-              haptic.select();
-              setTaxIncluded(value);
-            }}
-            trackColor={{ true: theme.tint, false: theme.border }}
-            thumbColor={theme.backgroundElement}
-            accessibilityLabel="Price includes tax"
-          />
-        </View>
+        <SwitchRow
+          title="Price includes tax"
+          info="Usual for VAT and GST. Turn off where tax is added at checkout, like US and Canadian sales tax."
+          value={taxIncluded}
+          onValueChange={setTaxIncluded}
+        />
       )}
 
       <Field label={isBill ? 'Paid every' : 'Billed every'}>
@@ -375,97 +354,51 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
         />
         {multiplePeriods && (
           <ThemedText type="small" themeColor="textSecondary">
-            The current plan&apos;s. To switch plan from a given day and keep past charges as they were, use
-            “Change plan” instead.
+            To switch from a date, use “Change plan”.
           </ThemedText>
         )}
       </Field>
 
       {!isBill && (
-        <View style={styles.switchRow}>
-          <View style={styles.switchText}>
-            <ThemedText type="smallBold">Free trial</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              Free until the date below, then charged.
-            </ThemedText>
-          </View>
-          <Switch
-            value={trialSwitch}
-            onValueChange={(value) => {
-              haptic.select();
-              setTrialSwitch(value);
-            }}
-            trackColor={{ true: theme.trial, false: theme.border }}
-            thumbColor={theme.backgroundElement}
-          />
-        </View>
+        <SwitchRow title="Free trial" value={trialSwitch} onValueChange={setTrialSwitch} color={theme.trial} />
       )}
 
-      <Field label={isTrial ? 'Trial ends, first charge on' : 'First payment'}>
+      <Field
+        label={isTrial ? 'Trial ends, first charge on' : 'First payment'}
+        info={
+          isTrial || multiplePeriods
+            ? undefined
+            : renewsEarlyDays > 0
+              ? 'The day you bought it, not a renewal: renewals are counted on from it.'
+              : isBill
+                ? 'Any past payment works: the ones after it are counted on from it.'
+                : 'Any past charge works: renewals are counted on from it.'
+        }>
         <DateField value={firstPaymentDate} onChange={setFirstPaymentDate} defaultDate={new Date()} />
-        {!firstPaymentValid ? (
+        {!firstPaymentValid && (
           <ThemedText type="small" themeColor="danger">
             Pick a day before {formatDateKey(firstPeriodEnd!)}, when its billing first changed.
           </ThemedText>
-        ) : (
-          !isTrial &&
-          !multiplePeriods && (
-            <ThemedText type="small" themeColor="textSecondary">
-              {renewsEarlyDays > 0
-                ? 'The day you bought it, not a renewal: renewals are counted on from it.'
-                : isBill
-                  ? 'Any past payment works: the ones after it are counted on from it.'
-                  : 'Any past charge works: renewals are counted on from it.'}
-            </ThemedText>
-          )
         )}
       </Field>
 
       {showBusinessDays && (
-        <View style={styles.switchRow}>
-          <View style={styles.switchText}>
-            <ThemedText type="smallBold">Business days only</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {!businessDays
-                ? `A ${isBill ? 'payment' : 'charge'} that falls on a weekend moves to the Monday after.`
-                : firstCharge !== firstPaymentDate
-                  ? `Weekends move to Monday. The first ${isBill ? 'payment' : 'charge'} falls on one, so it's on ${formatDateKey(firstCharge)}.`
-                  : 'Weekends move to Monday. Set the first payment to its usual day, like the 2nd, not one it was moved to.'}
-            </ThemedText>
-          </View>
-          <Switch
-            value={businessDaysSwitch}
-            onValueChange={(value) => {
-              haptic.select();
-              setBusinessDaysSwitch(value);
-            }}
-            trackColor={{ true: theme.tint, false: theme.border }}
-            thumbColor={theme.backgroundElement}
-            accessibilityLabel="Business days only"
-          />
-        </View>
+        <SwitchRow
+          title="Business days only"
+          info={`A ${isBill ? 'payment' : 'charge'} that falls on a weekend moves to the Monday after. Set the first payment to its usual day, like the 2nd, not one it was moved to.`}
+          detail={
+            businessDays && firstCharge !== firstPaymentDate
+              ? `First ${isBill ? 'payment' : 'charge'} moves to Monday, ${formatDateKey(firstCharge)}.`
+              : undefined
+          }
+          value={businessDaysSwitch}
+          onValueChange={setBusinessDaysSwitch}
+        />
       )}
 
       {isBill && !existing && (
         <>
-          <View style={styles.switchRow}>
-            <View style={styles.switchText}>
-              <ThemedText type="smallBold">Ends on a set day</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                For a mortgage or loan with a last payment, or a lease that ends.
-              </ThemedText>
-            </View>
-            <Switch
-              value={hasLastPayment}
-              onValueChange={(value) => {
-                haptic.select();
-                setHasLastPayment(value);
-              }}
-              trackColor={{ true: theme.tint, false: theme.border }}
-              thumbColor={theme.backgroundElement}
-              accessibilityLabel="Ends on a set day"
-            />
-          </View>
+          <SwitchRow title="Ends on a set day" value={hasLastPayment} onValueChange={setHasLastPayment} />
 
           {hasLastPayment && (
             <Field label="Last payment">
@@ -494,24 +427,31 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
       )}
 
       {showRenewsEarly && (
-        <Field label="Renews">
-          <ChipGroup options={renewsEarlyOptions} value={renewsEarlyDays} onChange={setRenewsEarly} label={renewsEarlyLabel} />
-          <ThemedText type="small" themeColor="textSecondary">
-            {renewsEarlyDays === 0
+        <Field
+          label="Renews"
+          info={
+            renewsEarlyDays === 0
               ? 'For ones charged ahead of time, like a domain renewed 30 days before it expires, pick how early.'
-              : `Each renewal is charged ${formatChargeWindow(renewsEarlyDays)} before the ${formatCycle(cycle!)} it pays for begins${renewals ? `: ${renewals[0]}, then ${renewals[1]}` : ''}.`}
-          </ThemedText>
+              : `Each renewal is charged ${formatChargeWindow(renewsEarlyDays)} before the ${formatCycle(cycle!)} it pays for begins.`
+          }>
+          <ChipGroup options={renewsEarlyOptions} value={renewsEarlyDays} onChange={setRenewsEarly} label={renewsEarlyLabel} />
+          {renewals && (
+            <ThemedText type="small" themeColor="textSecondary">
+              Next renewals: {renewals[0]}, then {renewals[1]}.
+            </ThemedText>
+          )}
         </Field>
       )}
 
       {windowOptions.length > 1 && (
-        <Field label="Charged">
-          <ChipGroup options={windowOptions} value={chargeWindowDays} onChange={setChargeWindow} label={chargeWindowLabel} />
-          <ThemedText type="small" themeColor="textSecondary">
-            {chargeWindowDays === 0
+        <Field
+          label="Charged"
+          info={
+            chargeWindowDays === 0
               ? 'For ones that charge around a day, not on it (the weekend after, say), pick how late it can be.'
-              : `Set ${isTrial ? 'the trial end' : 'the first payment'} to the earliest day it charges. Each charge is shown as due up to ${formatChargeWindow(chargeWindowDays)} after that, and reminders come before the earliest day.`}
-          </ThemedText>
+              : `Set ${isTrial ? 'the trial end' : 'the first payment'} to the earliest day it charges. Each charge is shown as due up to ${formatChargeWindow(chargeWindowDays)} after that, and reminders come before the earliest day.`
+          }>
+          <ChipGroup options={windowOptions} value={chargeWindowDays} onChange={setChargeWindow} label={chargeWindowLabel} />
         </Field>
       )}
 
@@ -540,6 +480,50 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
 
       <Button title={existing ? 'Save' : isBill ? 'Add bill' : 'Add subscription'} onPress={save} disabled={!valid} loading={saving} />
     </FormScreen>
+  );
+}
+
+/** A labelled switch, with an optional explanation behind an ⓘ and a line of detail under it. */
+function SwitchRow({
+  title,
+  info,
+  detail,
+  value,
+  onValueChange,
+  color,
+}: {
+  title: string;
+  info?: string;
+  detail?: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  /** The track's color when on; the accent by default. */
+  color?: string;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.switchRow}>
+      <View style={styles.switchText}>
+        <LabelWithInfo label={title} info={info}>
+          <ThemedText type="smallBold">{title}</ThemedText>
+        </LabelWithInfo>
+        {detail && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {detail}
+          </ThemedText>
+        )}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={(next) => {
+          haptic.select();
+          onValueChange(next);
+        }}
+        trackColor={{ true: color ?? theme.tint, false: theme.border }}
+        thumbColor={theme.backgroundElement}
+        accessibilityLabel={title}
+      />
+    </View>
   );
 }
 

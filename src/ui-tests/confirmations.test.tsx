@@ -270,6 +270,36 @@ it("says so when an export can't be shared", async () => {
   expectNoDialog("Couldn't export");
 });
 
+describe('changing currency', () => {
+  it('changes it right away while nothing is tracked', async () => {
+    await renderWithDialogs(<SettingsScreen />);
+
+    await fireEvent.press(await screen.findByRole('radio', { name: 'USD' }));
+
+    expect(getCurrency()).toBe('USD');
+    expectNoDialog('Change to USD?');
+  });
+
+  it("asks first once there are amounts, since they aren't converted", async () => {
+    await createSubscription(mockDb, netflix, 999);
+    await renderWithDialogs(<SettingsScreen />);
+    // Waits for the subscriptions to load.
+    await waitFor(async () => {
+      await fireEvent.press(screen.getByRole('radio', { name: 'USD' }));
+      expect(screen.getByText('Change to USD?')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expectNoDialog('Change to USD?');
+    expect(getCurrency()).toBe('EUR');
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'USD' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Change to USD' }));
+    expect(getCurrency()).toBe('USD');
+    expectNoDialog('Change to USD?');
+  });
+});
+
 describe('after an app update changes the region tax rate', () => {
   const oldRate = { rate: 22_000, included: true };
 
@@ -340,7 +370,6 @@ it('marks the selected tax region, for screen readers too', async () => {
   taxRegionSetting.set('CA-QC');
   await renderWithDialogs(<TaxRegionScreen />);
 
-  expect(screen.getByText('Selected: Canada: Québec')).toBeTruthy();
   expect(screen.getAllByRole('radio', { selected: true })).toHaveLength(1);
   expect(screen.getByRole('radio', { name: /Canada: Québec/ })).toBeSelected();
   expect(screen.getByRole('radio', { name: /^No tax/ })).not.toBeSelected();

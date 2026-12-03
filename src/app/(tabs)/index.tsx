@@ -39,12 +39,11 @@ export default function OverviewScreen() {
 
   if (subs.length === 0) {
     return (
-      <Screen title="Overview" subtitle="Your subscriptions and bills at a glance.">
+      <Screen title="Overview">
         <Card style={styles.empty}>
           <ThemedText type="subtitle">Nothing tracked yet</ThemedText>
           <ThemedText themeColor="textSecondary">
-            Add Netflix, your gym or anything else you subscribe to, and your bills (mortgage or rent, insurance,
-            internet), and see what it all costs here.
+            Track your subscriptions and bills to see what they cost.
           </ThemedText>
           <Button title="Add a subscription" onPress={() => router.push({ pathname: '/subscription/edit', params: { kind: 'subscription' } })} />
           <Button
@@ -153,7 +152,7 @@ export default function OverviewScreen() {
       </Section>
 
       {overview.byCategory.length > 0 && (
-        <Section title="Subscriptions by category, per month">
+        <Section title="By category">
           {overview.byCategory.map(({ category, monthly }) => (
             <CategoryBar
               key={category}
@@ -172,12 +171,10 @@ export default function OverviewScreen() {
             <SpendingChart months={monthlySpending(subs.filter((sub) => !isBill(sub)), today)} />
           </Section>
 
-          <Section title={`Spent on subscriptions in ${year}`}>
+          <Section
+            title={`Spent on subscriptions in ${year}`}
+            info="Charged since January 1, including subscriptions you've since cancelled. Bills aren't counted here.">
             <ThemedText type="stat">{money(overview.spentThisYear)}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              Charged since January 1, including subscriptions you&apos;ve since cancelled. Bills aren&apos;t counted
-              here.
-            </ThemedText>
           </Section>
         </>
       )}
@@ -205,8 +202,8 @@ function CategoryBar({ label, color, amount, fraction }: { label: string; color:
 /** When to cancel a trial converting on `date` by, so it costs nothing. */
 function trialDeadline(date: DateKey, today: DateKey) {
   const lastFreeDay = addDays(date, -1);
-  if (lastFreeDay <= today) return 'Last free day, cancel today to pay nothing';
-  return `Cancel by ${formatShortDate(lastFreeDay, today)} to pay nothing`;
+  if (lastFreeDay <= today) return 'Last free day';
+  return `Cancel by ${formatShortDate(lastFreeDay, today)}`;
 }
 
 function daysAgo(days: number) {

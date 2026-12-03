@@ -7,7 +7,6 @@ import { DateField } from '@/components/date-field';
 import { Field, TextField } from '@/components/field';
 import { FormScreen } from '@/components/form-screen';
 import { PageHeader } from '@/components/page-header';
-import { ThemedText } from '@/components/themed-text';
 import { addPriceChange, nextCharge, typedPrice, useSubscription, type Subscription } from '@/db/subscriptions';
 import { useToday } from '@/hooks/use-today';
 import { currencyDecimals, formatMoney, moneyInputText, parseMoney, useCurrency } from '@/lib/currency';
@@ -59,12 +58,10 @@ function PriceChangeForm({ sub }: { sub: Subscription }) {
         <TextField value={priceText} onChangeText={setPriceText} keyboardType={currencyDecimals(currency) === 0 ? 'number-pad' : 'decimal-pad'} selectTextOnFocus autoFocus />
       </Field>
 
-      <Field label="Charged from">
+      <Field
+        label="Charged from"
+        info="Charges on and after this day use the new price. Pick a past day to correct history, or a future one for an announced increase.">
         <DateField value={effectiveDate} onChange={setEffectiveDate} defaultDate={new Date()} minimumDate={fromDateKey(addDays(firstDate, 1))} />
-        <ThemedText type="small" themeColor="textSecondary">
-          Charges on and after this day use the new price. Pick a past day to correct history, or a future
-          one for an announced increase.
-        </ThemedText>
       </Field>
 
       <Button title="Save price" onPress={save} disabled={!valid} loading={saving} />

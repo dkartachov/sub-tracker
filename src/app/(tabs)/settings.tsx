@@ -17,13 +17,13 @@ import { offerToApplyTax } from '@/components/tax-default-change';
 import { ThemedText } from '@/components/themed-text';
 import { TimeField } from '@/components/time-field';
 import { Radius, Spacing } from '@/constants/theme';
-import { getSubscriptions } from '@/db/subscriptions';
+import { getSubscriptions, useSubscriptions } from '@/db/subscriptions';
 import { useTheme } from '@/hooks/use-theme';
 import { createBackup, serializeBackup, subscriptionsCsv } from '@/lib/backup';
-import { CURRENCIES, getCurrency, setCurrency, useCurrency } from '@/lib/currency';
+import { CURRENCIES, getCurrency, setCurrency, useCurrency, type Currency } from '@/lib/currency';
 import { todayKey } from '@/lib/dates';
 import { requestNotificationPermission } from '@/lib/renewal-reminders';
-import { formatTimeOfDay, setReminderTime, useReminderTime } from '@/lib/reminder-time';
+import { setReminderTime, useReminderTime } from '@/lib/reminder-time';
 import { formatTaxRate, parseTaxRate, taxRateInputText } from '@/lib/tax';
 import { getDefaultTax, typedTaxRateSetting, useDefaultTax, useTypedTaxRate } from '@/lib/tax-setting';
 import {
@@ -36,14 +36,26 @@ import {
 export default function SettingsScreen() {
   const currency = useCurrency();
   const theme = useThemePreference();
+  const subs = useSubscriptions();
+
+  // Amounts aren't converted, which only matters once there are some.
+  const changeCurrency = (next: Currency) => {
+    if (next === currency) return;
+    if (!subs?.length) return setCurrency(next);
+    showDialog({
+      title: `Change to ${next}?`,
+      message: "Amounts you've entered aren't converted.",
+      actions: [
+        { label: `Change to ${next}`, variant: 'primary', onPress: () => setCurrency(next) },
+        { label: 'Cancel', variant: 'secondary', onPress: () => {} },
+      ],
+    });
+  };
 
   return (
     <Screen title="Settings">
       <Section title="Currency">
-        <ThemedText type="small" themeColor="textSecondary">
-          Every amount is in this currency. Changing it doesn&apos;t convert what you&apos;ve entered.
-        </ThemedText>
-        <ChipGroup options={CURRENCIES} value={currency} onChange={setCurrency} label={(c) => c} />
+        <ChipGroup options={CURRENCIES} value={currency} onChange={changeCurrency} label={(c) => c} />
       </Section>
 
       <Section title="Tax">
@@ -69,9 +81,6 @@ export default function SettingsScreen() {
 
       <Section title="About">
         <InfoRow label="Version" value={`${Application.nativeApplicationVersion ?? '?'} (${Application.nativeBuildVersion ?? '?'})`} />
-        <ThemedText type="small" themeColor="textSecondary">
-          Everything you enter stays on this phone.
-        </ThemedText>
         <Button title="Privacy policy" variant="secondary" onPress={() => router.push('/privacy-policy')} />
       </Section>
     </Screen>
@@ -132,19 +141,16 @@ function TaxSettings() {
         </View>
         <Icon name={{ ios: 'chevron.right', android: 'chevron_right' }} color={region ? 'tint' : 'textSecondary'} />
       </PressableScale>
-      <ThemedText type="small" themeColor="textSecondary">
-        {region
-          ? 'New subscriptions get this tax, and each can have its own rate.'
-          : 'Fills in the tax on new subscriptions. It stays on this phone.'}
-      </ThemedText>
       {region && region.rate === null && (
-        <Field label={`Your ${region.taxName} rate (%)`}>
+        <Field
+          label={`Your ${region.taxName} rate (%)`}
+          info="Your combined state and local rate. Not every state taxes digital subscriptions.">
           <TextField value={rateText} onChangeText={setRateText} placeholder="8.875" keyboardType="decimal-pad" />
-          <ThemedText type="small" themeColor={rate === null ? 'danger' : 'textSecondary'}>
-            {rate === null
-              ? 'Type a rate under 100, like 7.25.'
-              : 'Your combined state and local rate. Not every state taxes digital subscriptions.'}
-          </ThemedText>
+          {rate === null && (
+            <ThemedText type="small" themeColor="danger">
+              Type a rate under 100, like 7.25.
+            </ThemedText>
+          )}
           <Button title="Save rate" variant="secondary" onPress={saveRate} disabled={rate === null || rate === typedRate} />
         </Field>
       )}
@@ -171,8 +177,7 @@ function BackupActions() {
   return (
     <>
       <ThemedText type="small" themeColor="textSecondary">
-        Your subscriptions only live on this phone. Export a backup now and then and keep it somewhere safe, like
-        Drive or an email to yourself. To restore it, copy the whole text and paste it in.
+        Your data is only on this phone. Export a backup now and then.
       </ThemedText>
       <Button
         title="Export backup"
@@ -215,20 +220,16 @@ function NotificationStatus() {
 
   if (status.granted) {
     return (
-      <>
-        <ThemedText type="small" themeColor="textSecondary">
-          Reminders are on. They arrive at {formatTimeOfDay(time)}, as many days before a charge as you set on each
-          subscription.
-        </ThemedText>
+      <Field label="Reminder time">
         <TimeField value={time} onChange={setReminderTime} />
-      </>
+      </Field>
     );
   }
 
   return (
     <>
       <ThemedText type="small" themeColor="textSecondary">
-        Notifications are off, so you won&apos;t be reminded before renewals or trials end.
+        Notifications are off.
       </ThemedText>
       <Button
         title={status.canAskAgain ? 'Allow notifications' : 'Open system settings'}

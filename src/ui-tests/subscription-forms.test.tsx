@@ -193,7 +193,7 @@ it('cancels when the paid period ends', async () => {
   await renderScreen(<CancelScreen />);
 
   await fireEvent.press(await screen.findByText('When paid period ends'));
-  expect(screen.getByText(/You keep access until/)).toBeTruthy();
+  expect(screen.getByText(/^Access until/)).toBeTruthy();
   await fireEvent.press(screen.getByText('Mark cancelled'));
 
   await waitFor(() => expect(router.back).toHaveBeenCalled());
@@ -209,7 +209,7 @@ it("keeps a trial's first charge when cancelling on the day it converts", async 
   await renderScreen(<CancelScreen />);
 
   // It already charged today, so the end of the paid period is picked, and Today warns.
-  expect(await screen.findByText(/You keep access until/)).toBeTruthy();
+  expect(await screen.findByText(/^Access until/)).toBeTruthy();
   await fireEvent.press(screen.getByText('Today'));
   expect(screen.getByText(/Today's €9\.99 charge won't be counted either/)).toBeTruthy();
   await fireEvent.press(screen.getByText('When paid period ends'));
@@ -237,8 +237,8 @@ it("reopens a trial's cancellation on its conversion day as another day", async 
   mockParams = { id: String(id) };
   await renderScreen(<CancelScreen />);
 
-  expect(await screen.findByText(/A past day if you cancelled/)).toBeTruthy();
-  expect(screen.queryByText(/You keep access until/)).toBeNull();
+  expect(await screen.findByRole('radio', { name: 'Another day' })).toBeSelected();
+  expect(screen.queryByText(/^Access until/)).toBeNull();
 });
 
 it('resumes a cancelled subscription from today at a new price', async () => {
@@ -306,6 +306,8 @@ it('saves how late a charge can land, offering only what fits the cycle', async 
   await fireEvent.changeText(screen.getByPlaceholderText('Netflix, climbing gym…'), 'Coffee');
   await fireEvent.changeText(screen.getByPlaceholderText('12.99'), '18');
   await fireEvent.press(screen.getByText('Up to a week late'));
+  expect(screen.queryByText(/earliest day it charges/)).toBeNull();
+  await fireEvent.press(screen.getByLabelText('About Charged'));
   expect(screen.getByText(/earliest day it charges/)).toBeTruthy();
 
   // A week is as long as a weekly cycle, so it falls back to the day.
@@ -327,7 +329,7 @@ it('saves how early a yearly one renews, offered from longer cycles', async () =
 
   await fireEvent.press(screen.getByText('year'));
   await fireEvent.press(screen.getByText('30 days early'));
-  expect(screen.getByText(/Each renewal is charged 30 days before the year it pays for begins: /)).toBeTruthy();
+  expect(screen.getByText(/^Next renewals: .*, then /)).toBeTruthy();
 
   await fireEvent.press(screen.getByText('Add subscription'));
   await waitFor(() => expect(router.back).toHaveBeenCalled());
@@ -361,7 +363,7 @@ it('switches a bill to business days, keeping its usual day', async () => {
   await renderScreen(<EditSubscriptionScreen />);
 
   await fireEvent(await screen.findByLabelText('Business days only'), 'valueChange', true);
-  expect(screen.getByText(/The first payment falls on one, so it's on .*4/)).toBeTruthy();
+  expect(screen.getByText(/^First payment moves to Monday, .*4/)).toBeTruthy();
   await fireEvent.press(screen.getByText('Save'));
 
   await waitFor(() => expect(router.back).toHaveBeenCalled());
