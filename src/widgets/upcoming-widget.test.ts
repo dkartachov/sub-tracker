@@ -1,62 +1,17 @@
 /**
- * Runs the widget's layout the way the widget's own runtime does: as the source text the
- * `'widget'` directive turns it into, with nothing in scope but the JSX functions, the Expo UI
- * components and modifiers. A reference to anything else (a Babel helper, an import) fails here
- * as it would on the home screen.
+ * The larger widget's layout, run as the widget runtime gets it (see `src/test-utils/widget-layout.ts`).
  */
 import { widgetSnapshot } from '@/lib/widget-snapshot';
 import { NO_TAX } from '@/lib/tax';
 import { simpleSubscription } from '@/test-utils/subscription';
+import { renderWidgetLayout, widgetCharge as charge, widgetProps as props } from '@/test-utils/widget-layout';
 
-import type { UpcomingWidgetCharge, UpcomingWidgetProps } from './upcoming-widget';
+import UpcomingWidget from './upcoming-widget';
 
-jest.mock('expo-widgets', () => ({
-  createWidget: (_name: string, layout: unknown, initialProps: unknown) => ({ layout, initialProps }),
-}));
+jest.mock('expo-widgets', () => jest.requireActual('@/test-utils/widget-layout').widgetsMock());
 
-const COMPONENTS = ['Box', 'Column', 'Row', 'Text'];
-const MODIFIERS = ['background', 'cornerRadius', 'fillMaxSize', 'fillMaxWidth', 'padding', 'paddingAll'];
-
-type Element = { type: string; props: { children?: unknown; color?: string } };
-
-function layoutSource(): string {
-  return (jest.requireActual('./upcoming-widget') as { default: { layout: string } }).default.layout;
-}
-
-/** The texts the widget shows on `day`, top to bottom. */
-function render(props: UpcomingWidgetProps, day: string, colorScheme: 'light' | 'dark' = 'light'): string[] {
-  jest.useFakeTimers({ now: new Date(`${day}T12:00:00`) });
-  try {
-    const jsx = (type: string, elementProps: Element['props']): Element => ({ type, props: elementProps });
-    const layout = new Function('_jsx', '_jsxs', ...COMPONENTS, ...MODIFIERS, `return (${layoutSource()});`)(
-      jsx,
-      jsx,
-      ...COMPONENTS,
-      ...MODIFIERS.map((name) => () => name)
-    );
-    return texts(layout(props, { colorScheme }));
-  } finally {
-    jest.useRealTimers();
-  }
-}
-
-function texts(node: unknown): string[] {
-  if (Array.isArray(node)) return node.flatMap(texts);
-  if (node && typeof node === 'object' && 'props' in node) {
-    const { type, props } = node as Element;
-    if (type === 'Text') return [String(props.children)];
-    return texts(props.children);
-  }
-  return [];
-}
-
-function charge(overrides: Partial<UpcomingWidgetCharge> & Pick<UpcomingWidgetCharge, 'name' | 'from'>): UpcomingWidgetCharge {
-  return { amount: '€10.00', until: overrides.from, date: overrides.from, isTrialEnd: false, ...overrides };
-}
-
-function props(upcoming: UpcomingWidgetCharge[]): UpcomingWidgetProps {
-  return { monthly: '€55.00', upcoming, emptyText: 'Nothing coming up.', staleText: 'Open the app.' };
-}
+const render = (...args: [Parameters<typeof renderWidgetLayout>[1], string, ('light' | 'dark')?]) =>
+  renderWidgetLayout(UpcomingWidget, ...args);
 
 /** The when column: every row is name, when, amount after the two header texts. */
 const whens = (shown: string[]) => shown.slice(2).filter((_, i) => i % 3 === 1);

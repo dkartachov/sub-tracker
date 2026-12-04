@@ -1,5 +1,5 @@
 /**
- * Keeps the home-screen widget up to date while the app isn't open.
+ * Keeps the home-screen widgets up to date while the app isn't open.
  *
  * The widget can't read the database, and Android doesn't redraw it on a schedule of its own, so
  * without this it only changed when the app ran. A background task (WorkManager, through
@@ -22,6 +22,7 @@ import { getCurrency, type Currency } from '@/lib/currency';
 import { todayKey, type DateKey } from '@/lib/dates';
 import { widgetSnapshot } from '@/lib/widget-snapshot';
 
+import NextChargeWidget from './next-charge-widget';
 import UpcomingWidget from './upcoming-widget';
 
 export const WIDGET_REFRESH_TASK = 'widget-refresh';
@@ -29,13 +30,19 @@ export const WIDGET_REFRESH_TASK = 'widget-refresh';
 /** The shortest time between background refreshes. Android often waits longer. */
 const REFRESH_MINUTES = 3 * 60;
 
-/** Sends the widget what to show. A missing or failing widget mustn't take the app down with it. */
+/**
+ * Sends both widgets what to show: the same props, which each lays out its own way. A missing or
+ * failing widget mustn't take the app, or the other widget, down with it.
+ */
 export function pushWidgetSnapshot(subs: Subscription[], currency: Currency, today: DateKey) {
   if (Platform.OS !== 'android') return;
-  try {
-    UpcomingWidget.updateSnapshot(widgetSnapshot(subs, currency, today));
-  } catch (error) {
-    console.warn(error);
+  const snapshot = widgetSnapshot(subs, currency, today);
+  for (const widget of [UpcomingWidget, NextChargeWidget]) {
+    try {
+      widget.updateSnapshot(snapshot);
+    } catch (error) {
+      console.warn(error);
+    }
   }
 }
 
