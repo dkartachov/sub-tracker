@@ -59,7 +59,8 @@
         }
       ],
       "expo-sharing",
-      "expo-document-picker"
+      "expo-document-picker",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,

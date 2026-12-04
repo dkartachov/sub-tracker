@@ -15,6 +15,8 @@ import { WidgetSync } from '@/components/widget-sync';
 import { Colors, DISPLAY_FONT_FACES } from '@/constants/theme';
 import { DATABASE_NAME, migrateDbIfNeeded } from '@/db/schema';
 import { applySavedThemePreference, useColorScheme } from '@/lib/theme-preference';
+// Defines the widget's background refresh, which has to happen as the bundle loads.
+import '@/widgets/widget-refresh';
 
 applySavedThemePreference();
 

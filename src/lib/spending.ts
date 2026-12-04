@@ -66,15 +66,22 @@ export function isBill(sub: Pick<Subscription, 'kind'>) {
   return sub.kind === 'bill';
 }
 
-export function getOverview(subs: Subscription[], today: DateKey): Overview {
-  const running = subs.filter((sub) => statusOf(sub, today) !== 'cancelled');
-  const upcomingEnd = addDays(today, UPCOMING_DAYS - 1);
-
-  const upcoming = subs
+/**
+ * Charges in the next `days` days, soonest first, and ones due in the last few days that may still
+ * land (see `chargeWindowDays`). Subscriptions and bills alike.
+ */
+export function upcomingCharges(subs: Subscription[], today: DateKey, days: number): UpcomingCharge[] {
+  const end = addDays(today, days - 1);
+  return subs
     .flatMap((sub) =>
-      expectedChargesBetween(sub, today, upcomingEnd, sub.chargeWindowDays, sub.paidCharges).map((charge) => ({ sub, ...charge }))
+      expectedChargesBetween(sub, today, end, sub.chargeWindowDays, sub.paidCharges).map((charge) => ({ sub, ...charge }))
     )
     .sort((a, b) => a.date.localeCompare(b.date) || a.sub.name.localeCompare(b.sub.name));
+}
+
+export function getOverview(subs: Subscription[], today: DateKey): Overview {
+  const running = subs.filter((sub) => statusOf(sub, today) !== 'cancelled');
+  const upcoming = upcomingCharges(subs, today, UPCOMING_DAYS);
 
   // A trial ends on its day, even if the charge it turns into can land later.
   const firstCharge = (sub: Subscription): UpcomingCharge => {
