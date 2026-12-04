@@ -54,12 +54,26 @@
                 "resizeMode": "both",
                 "initialLayout": "./src/widgets/upcoming-widget.tsx"
               }
+            },
+            {
+              "name": "NextChargeWidget",
+              "displayName": "Next charge",
+              "description": "Your next charge, and how many more are on the same day.",
+              "android": {
+                "targetCellWidth": 2,
+                "targetCellHeight": 1,
+                "minWidth": 110,
+                "minHeight": 40,
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/next-charge-widget.tsx"
+              }
             }
           ]
         }
       ],
       "expo-sharing",
-      "expo-document-picker"
+      "expo-document-picker",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,
