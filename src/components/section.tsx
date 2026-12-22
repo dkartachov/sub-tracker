@@ -15,11 +15,13 @@ type SectionProps = {
   action?: ReactNode;
   /** Optional hairline separators between direct children inside the card. */
   dividers?: 'none' | 'full' | 'inset';
+  /** Optional summary row below a full-width divider at the bottom of the card. */
+  footer?: ReactNode;
   children: ReactNode;
 };
 
 /** A titled card, the building block of the Overview and detail screens. */
-export function Section({ title, info, action, dividers = 'none', children }: SectionProps) {
+export function Section({ title, info, action, dividers = 'none', footer, children }: SectionProps) {
   const theme = useTheme();
   const { open, toggle } = useInfo();
   const items = dividers === 'none' ? null : Children.toArray(children);
@@ -57,6 +59,12 @@ export function Section({ title, info, action, dividers = 'none', children }: Se
               </Fragment>
             ))
           : children}
+        {footer && (
+          <>
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
+            {footer}
+          </>
+        )}
       </Card>
     </View>
   );

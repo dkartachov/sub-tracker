@@ -427,8 +427,15 @@ function SubscriptionForm({ existing, kind }: { existing?: Subscription; kind: K
           </View>
           <View style={styles.advancedText}>
             <ThemedText type="smallBold">Advanced billing</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-              {advancedSummary}
+            <ThemedText
+              type="small"
+              themeColor={!advancedOpen && (taxRate === null || !introPriceValid) ? 'danger' : 'textSecondary'}
+              numberOfLines={1}>
+              {!advancedOpen && taxRate === null
+                ? 'Invalid tax rate — tap to fix'
+                : !advancedOpen && !introPriceValid
+                  ? 'Enter first payment price'
+                  : advancedSummary}
             </ThemedText>
           </View>
           <Icon
@@ -630,6 +637,7 @@ const styles = StyleSheet.create({
   },
   advancedText: {
     flex: 1,
+    minWidth: 0,
     gap: Spacing.half,
   },
   advancedBody: {

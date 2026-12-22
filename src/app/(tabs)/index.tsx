@@ -207,33 +207,36 @@ export default function OverviewScreen() {
         </Section>
       )}
 
-      <Section title={`Next ${UPCOMING_DAYS} days`} dividers={overview.upcoming.length > 0 ? 'inset' : 'none'}>
-        {overview.upcoming.length === 0 ? (
-          <ThemedText themeColor="textSecondary">No charges coming up.</ThemedText>
-        ) : (
-          [
-            ...overview.upcoming.slice(0, UPCOMING_SHOWN).map(({ sub, date, latest, amount }) => {
-              const dueNow = isWithinRange(date, latest, today);
-              const isImminent = !dueNow && daysBetween(today, date) <= 1;
-              return (
-                <SubscriptionRow
-                  key={`${sub.id}-${date}`}
-                  sub={sub}
-                  today={today}
-                  detail={[formatShortDateRange(date, latest, today), formatNearDay(date, latest, today)].filter(Boolean).join(' · ')}
-                  detailColor={isImminent ? 'trial' : 'textSecondary'}
-                  dueNow={dueNow}
-                  amount={money(amount)}
-                />
-              );
-            }),
+      <Section
+        title={`Next ${UPCOMING_DAYS} days`}
+        dividers={overview.upcoming.length > 0 ? 'inset' : 'none'}
+        footer={
+          overview.upcoming.length > 0 ? (
             <InfoRow
-              key="total"
               label={`Total, ${overview.upcoming.length} ${overview.upcoming.length === 1 ? 'charge' : 'charges'}`}
               value={money(upcomingTotal)}
               valueBold
-            />,
-          ]
+            />
+          ) : undefined
+        }>
+        {overview.upcoming.length === 0 ? (
+          <ThemedText themeColor="textSecondary">No charges coming up.</ThemedText>
+        ) : (
+          overview.upcoming.slice(0, UPCOMING_SHOWN).map(({ sub, date, latest, amount }) => {
+            const dueNow = isWithinRange(date, latest, today);
+            const isImminent = !dueNow && daysBetween(today, date) <= 1;
+            return (
+              <SubscriptionRow
+                key={`${sub.id}-${date}`}
+                sub={sub}
+                today={today}
+                detail={[formatShortDateRange(date, latest, today), formatNearDay(date, latest, today)].filter(Boolean).join(' · ')}
+                detailColor={isImminent ? 'trial' : 'textSecondary'}
+                dueNow={dueNow}
+                amount={money(amount)}
+              />
+            );
+          })
         )}
       </Section>
 
@@ -257,12 +260,13 @@ export default function OverviewScreen() {
           <View style={styles.categoryList}>
             {overview.byCategory.map(({ category, monthly }) => {
               const pct = categoryTotal > 0 ? Math.round((monthly / categoryTotal) * 100) : 0;
+              const pctLabel = monthly > 0 && pct === 0 ? '<1%' : `${pct}%`;
               return (
                 <CategoryBreakdownRow
                   key={category}
                   category={category}
                   amount={money(monthly)}
-                  percent={pct}
+                  percentLabel={pctLabel}
                 />
               );
             })}
@@ -314,11 +318,11 @@ function PeriodToggle({ value, onChange }: { value: PeriodMode; onChange: (next:
 function CategoryBreakdownRow({
   category,
   amount,
-  percent,
+  percentLabel,
 }: {
   category: Category;
   amount: string;
-  percent: number;
+  percentLabel: string;
 }) {
   const info = CATEGORY_INFO[category];
   return (
@@ -331,7 +335,7 @@ function CategoryBreakdownRow({
           {info.label}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" style={[styles.tabular, styles.noShrink]}>
-          {percent}%
+          {percentLabel}
         </ThemedText>
       </View>
       <ThemedText type="smallBold" style={[styles.tabular, styles.noShrink]}>

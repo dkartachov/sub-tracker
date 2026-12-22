@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
@@ -30,6 +30,15 @@ export function SpendingChart({ months }: { months: MonthSpending[] }) {
   const currency = useCurrency();
   const [selectedIndex, setSelectedIndex] = useState(months.length - 1);
   const [plotWidth, setPlotWidth] = useState(0);
+  const didMount = useRef(false);
+
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true;
+      return;
+    }
+    haptic.select();
+  }, [selectedIndex]);
 
   const selected = months[selectedIndex] ?? months[months.length - 1];
   const totals = months.map((m) => m.charged + m.scheduled);
@@ -45,10 +54,7 @@ export function SpendingChart({ months }: { months: MonthSpending[] }) {
     const selectAtX = (x: number) => {
       if (plotWidth <= 0 || months.length === 0) return;
       const clamped = Math.max(0, Math.min(months.length - 1, Math.floor((x / plotWidth) * months.length)));
-      setSelectedIndex((prev) => {
-        if (prev !== clamped) haptic.select();
-        return clamped;
-      });
+      setSelectedIndex(clamped);
     };
     return Gesture.Pan()
       .runOnJS(true)
@@ -128,10 +134,7 @@ export function SpendingChart({ months }: { months: MonthSpending[] }) {
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityState={{ selected: isSelected }}
-                onPress={() => {
-                  haptic.select();
-                  setSelectedIndex(i);
-                }}
+                onPress={() => setSelectedIndex(i)}
                 style={styles.column}>
                 {m.scheduled > 0 && (
                   <View

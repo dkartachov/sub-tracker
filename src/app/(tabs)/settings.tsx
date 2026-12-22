@@ -225,6 +225,7 @@ function SettingsRow({
     <PressableScale
       accessibilityRole="button"
       accessibilityLabel={title}
+      accessibilityHint={subtitle}
       onPress={onPress}
       style={styles.settingsRow}>
       <View style={[styles.rowIcon, { backgroundColor: theme.tintSoft }]}>

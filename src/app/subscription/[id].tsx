@@ -10,6 +10,7 @@ import { Card } from '@/components/card';
 import { CategoryBadge } from '@/components/category-badge';
 import { showDialog } from '@/components/dialog';
 import { Icon } from '@/components/icon';
+import { useScrollTitle } from '@/components/page-header';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScrollView } from '@/components/scroll-view';
 import { InfoRow, Section } from '@/components/section';
@@ -154,11 +155,12 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
 
   // Newest first, each with the price before it.
   const history = sub.prices.map((change, i) => ({ ...change, previous: sub.prices[i - 1]?.amount })).reverse();
+  const onHeroLayout = useScrollTitle(sub.name);
 
   return (
     <>
       {/* Compact Hero Header */}
-      <View style={styles.hero}>
+      <View style={styles.hero} onLayout={onHeroLayout}>
         <CategoryBadge category={sub.category} size={60} />
         <View style={styles.heroText}>
           <View style={styles.heroEyebrowRow}>
@@ -553,6 +555,7 @@ function BillingHistory({ sub, today }: { sub: Subscription; today: DateKey }) {
 /** "+30%" in a soft danger pill for a rise, "−10%" in a soft positive pill for a drop. */
 function PriceDelta({ from, to }: { from: number; to: number }) {
   const theme = useTheme();
+  if (from === 0 || to === from) return null;
   const percent = Math.round(((to - from) / from) * 100);
   const rose = to > from;
   return (
@@ -581,11 +584,13 @@ const styles = StyleSheet.create({
   },
   heroText: {
     flex: 1,
+    minWidth: 0,
     gap: Spacing.half,
   },
   heroEyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: Spacing.two,
   },
   heroTitle: {
@@ -595,6 +600,7 @@ const styles = StyleSheet.create({
   heroPriceRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
+    flexWrap: 'wrap',
     gap: Spacing.one + 2,
     marginTop: Spacing.half,
   },
