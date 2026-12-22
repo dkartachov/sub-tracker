@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
@@ -29,8 +29,7 @@ export function SpendingChart({ months }: { months: MonthSpending[] }) {
   const theme = useTheme();
   const currency = useCurrency();
   const [selectedIndex, setSelectedIndex] = useState(months.length - 1);
-  const plotWidth = useRef(0);
-  const lastScrubbed = useRef(months.length - 1);
+  const [plotWidth, setPlotWidth] = useState(0);
 
   const selected = months[selectedIndex] ?? months[months.length - 1];
   const totals = months.map((m) => m.charged + m.scheduled);
@@ -42,28 +41,22 @@ export function SpendingChart({ months }: { months: MonthSpending[] }) {
   const selectedTotal = selected.charged + selected.scheduled;
   const delta = selectedTotal - average;
 
-  const selectAtX = (x: number) => {
-    if (plotWidth.current <= 0 || months.length === 0) return;
-    const raw = Math.floor((x / plotWidth.current) * months.length);
-    const clamped = Math.max(0, Math.min(months.length - 1, raw));
-    if (clamped !== lastScrubbed.current) {
-      lastScrubbed.current = clamped;
-      haptic.select();
-      setSelectedIndex(clamped);
-    }
-  };
-
-  const panGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .runOnJS(true)
-        .activeOffsetX([-8, 8])
-        .failOffsetY([-12, 12])
-        .onBegin((event) => selectAtX(event.x))
-        .onUpdate((event) => selectAtX(event.x)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [months.length]
-  );
+  const panGesture = useMemo(() => {
+    const selectAtX = (x: number) => {
+      if (plotWidth <= 0 || months.length === 0) return;
+      const clamped = Math.max(0, Math.min(months.length - 1, Math.floor((x / plotWidth) * months.length)));
+      setSelectedIndex((prev) => {
+        if (prev !== clamped) haptic.select();
+        return clamped;
+      });
+    };
+    return Gesture.Pan()
+      .runOnJS(true)
+      .activeOffsetX([-8, 8])
+      .failOffsetY([-12, 12])
+      .onBegin((event) => selectAtX(event.x))
+      .onUpdate((event) => selectAtX(event.x));
+  }, [plotWidth, months.length]);
 
   // Both parts and the gap between them share the plot's height, so the tallest bar fits exactly.
   // Each part is at least BAR_RADIUS tall, taken from the other part so the total doesn't grow.
@@ -79,58 +72,50 @@ export function SpendingChart({ months }: { months: MonthSpending[] }) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.readoutRow} accessibilityLiveRegion="polite">
-        <View style={styles.readout}>
+      <View style={styles.readout} accessibilityLiveRegion="polite">
+        <View style={styles.readoutTop}>
           <ThemedText type="small" themeColor="textSecondary">
             {monthName(selected.month, 'long')}
           </ThemedText>
+          {average > 0 && delta !== 0 && (
+            <View
+              style={[
+                styles.deltaPill,
+                { backgroundColor: delta > 0 ? theme.dangerSoft : theme.positiveSoft },
+              ]}>
+              <ThemedText
+                type="smallBold"
+                themeColor={delta > 0 ? 'danger' : 'positive'}
+                style={[styles.tabular, styles.deltaText]}>
+                {delta > 0 ? '+' : '−'}
+                {money(Math.abs(delta))} vs avg
+              </ThemedText>
+            </View>
+          )}
+        </View>
+        <View style={styles.readoutAmountRow}>
           <ThemedText type="subtitle" style={styles.tabular}>
             {money(selectedTotal)}
-            {selected.scheduled > 0 && (
-              <ThemedText type="small" themeColor="textSecondary">
-                {' '}
-                ({money(selected.scheduled)} due)
-              </ThemedText>
-            )}
           </ThemedText>
-        </View>
-        {average > 0 && delta !== 0 && (
-          <View
-            style={[
-              styles.deltaPill,
-              { backgroundColor: delta > 0 ? theme.dangerSoft : theme.positiveSoft },
-            ]}>
-            <ThemedText
-              type="smallBold"
-              themeColor={delta > 0 ? 'danger' : 'positive'}
-              style={[styles.tabular, styles.deltaText]}>
-              {delta > 0 ? '+' : '−'}
-              {money(Math.abs(delta))} vs avg
+          {selected.scheduled > 0 && (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.tabular}>
+              ({money(selected.scheduled)} due)
             </ThemedText>
-          </View>
-        )}
+          )}
+        </View>
       </View>
 
       <GestureDetector gesture={panGesture}>
         <View
           style={[styles.plot, { borderColor: theme.border }]}
-          onLayout={({ nativeEvent }) => {
-            plotWidth.current = nativeEvent.layout.width;
-          }}>
+          onLayout={({ nativeEvent }) => setPlotWidth(nativeEvent.layout.width)}>
           {/* Subtle horizontal reference gridlines */}
           <View pointerEvents="none" style={[styles.gridline, { bottom: PLOT_HEIGHT * 0.5, borderColor: theme.borderSubtle }]} />
           <View pointerEvents="none" style={[styles.gridline, { bottom: PLOT_HEIGHT - 1, borderColor: theme.borderSubtle }]} />
 
           {/* Dashed 12-month average reference line */}
           {avgBottom !== null && (
-            <View pointerEvents="none" style={[styles.avgLineWrap, { bottom: avgBottom }]}>
-              <View style={[styles.avgLine, { borderColor: theme.tint }]} />
-              <View style={[styles.avgBadge, { backgroundColor: theme.backgroundElement }]}>
-                <ThemedText type="eyebrow" themeColor="tint" style={styles.avgLabel}>
-                  avg
-                </ThemedText>
-              </View>
-            </View>
+            <View pointerEvents="none" style={[styles.avgLine, { bottom: avgBottom, borderColor: theme.tint }]} />
           )}
 
           {months.map((m, i) => {
@@ -144,7 +129,6 @@ export function SpendingChart({ months }: { months: MonthSpending[] }) {
                 accessibilityLabel={label}
                 accessibilityState={{ selected: isSelected }}
                 onPress={() => {
-                  lastScrubbed.current = i;
                   haptic.select();
                   setSelectedIndex(i);
                 }}
@@ -188,10 +172,22 @@ export function SpendingChart({ months }: { months: MonthSpending[] }) {
         ))}
       </View>
 
-      {hasScheduled && (
+      {(hasScheduled || average > 0) && (
         <View style={styles.legend}>
-          <LegendItem color={theme.chartCharged} label="Charged" />
-          <LegendItem color={theme.chartScheduled} label="Still to charge" />
+          {hasScheduled && (
+            <>
+              <LegendItem color={theme.chartCharged} label="Charged" />
+              <LegendItem color={theme.chartScheduled} label="Still to charge" />
+            </>
+          )}
+          {average > 0 && (
+            <View style={styles.legendItem}>
+              <View style={[styles.dashedSwatch, { borderColor: theme.tint }]} />
+              <ThemedText type="small" themeColor="textSecondary" style={styles.tabular}>
+                Avg {money(average)}
+              </ThemedText>
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -213,20 +209,26 @@ const styles = StyleSheet.create({
   container: {
     gap: Spacing.twoAndHalf,
   },
-  readoutRow: {
+  readout: {
+    gap: Spacing.one,
+  },
+  readoutTop: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: Spacing.two,
   },
-  readout: {
-    gap: Spacing.half,
-    flexShrink: 1,
+  readoutAmountRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
   },
   deltaPill: {
     borderRadius: Radius.full,
     paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
+    paddingVertical: 3,
   },
   deltaText: {
     fontSize: 12,
@@ -248,27 +250,19 @@ const styles = StyleSheet.create({
     right: 0,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  avgLineWrap: {
+  avgLine: {
     position: 'absolute',
     left: 0,
     right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    zIndex: 1,
-  },
-  avgLine: {
-    flex: 1,
     borderTopWidth: 1,
     borderStyle: 'dashed',
-    opacity: 0.45,
+    opacity: 0.55,
+    zIndex: 3,
   },
-  avgBadge: {
-    paddingLeft: Spacing.one,
-  },
-  avgLabel: {
-    fontSize: 9,
-    lineHeight: 12,
-    opacity: 0.8,
+  dashedSwatch: {
+    width: 12,
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
   },
   column: {
     flex: 1,
@@ -298,7 +292,9 @@ const styles = StyleSheet.create({
   },
   legend: {
     flexDirection: 'row',
-    gap: Spacing.three,
+    flexWrap: 'wrap',
+    columnGap: Spacing.three,
+    rowGap: Spacing.one,
   },
   legendItem: {
     flexDirection: 'row',

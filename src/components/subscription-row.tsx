@@ -81,6 +81,7 @@ const styles = StyleSheet.create({
   },
   text: {
     flex: 1,
+    minWidth: 0,
     gap: Spacing.half,
   },
   nameLine: {
@@ -93,6 +94,7 @@ const styles = StyleSheet.create({
   },
   amount: {
     alignItems: 'flex-end',
+    flexShrink: 0,
   },
   tabular: {
     fontVariant: ['tabular-nums'],

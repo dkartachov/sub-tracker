@@ -76,7 +76,9 @@ export function InfoRow({
 }) {
   return (
     <View style={styles.infoRow}>
-      <ThemedText themeColor="textSecondary">{label}</ThemedText>
+      <ThemedText themeColor="textSecondary" style={styles.label}>
+        {label}
+      </ThemedText>
       <ThemedText type={valueBold ? 'smallBold' : 'default'} themeColor={valueColor} style={styles.value}>
         {value}
       </ThemedText>
@@ -121,8 +123,11 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     paddingVertical: Spacing.two,
   },
-  value: {
+  label: {
     flexShrink: 1,
+  },
+  value: {
+    flexShrink: 0,
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },

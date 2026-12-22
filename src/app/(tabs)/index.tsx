@@ -99,6 +99,10 @@ export default function OverviewScreen() {
     ? `${bills.activeCount} ${bills.activeCount === 1 ? 'bill' : 'bills'}`
     : `${overview.activeCount} active${overview.trialCount > 0 ? ` · ${overview.trialCount} on trial` : ''}`;
 
+  const heroAmountText = money(periodMode === 'monthly' ? heroMonthly : heroYearly);
+  const leftBentoAmountText = money(hasSubscriptions && hasBills ? bills.monthly : upcomingTotal);
+  const rightBentoAmountText = money(heroIsBillsOnly ? bills.spentThisYear : overview.spentThisYear);
+
   return (
     <Screen
       title="Overview"
@@ -106,13 +110,13 @@ export default function OverviewScreen() {
       {/* Elevated Hero Card with Monthly / Yearly toggle */}
       <Card style={[styles.heroCard, { backgroundColor: theme.heroSurface, borderColor: theme.heroBorder }]}>
         <View style={styles.heroTop}>
-          <ThemedText type="eyebrow" themeColor="textSecondary">
+          <ThemedText type="eyebrow" themeColor="textSecondary" style={styles.flexShrink}>
             {heroIsBillsOnly ? 'Bills' : 'Subscriptions'}
           </ThemedText>
           <PeriodToggle value={periodMode} onChange={setPeriodMode} />
         </View>
-        <ThemedText type="stat" style={styles.bigStat}>
-          {money(periodMode === 'monthly' ? heroMonthly : heroYearly)}
+        <ThemedText type="stat" style={heroStatStyle(heroAmountText)}>
+          {heroAmountText}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           {periodMode === 'monthly' ? `${money(heroYearly)} a year` : `${money(heroMonthly)} a month`} · {heroCount}
@@ -126,22 +130,27 @@ export default function OverviewScreen() {
             <ThemedText type="eyebrow" themeColor="textSecondary">
               Bills / mo
             </ThemedText>
-            <ThemedText type="subtitle" style={styles.bentoStat} numberOfLines={1} adjustsFontSizeToFit>
-              {money(bills.monthly)}
+            <ThemedText type="subtitle" style={[styles.bentoStat, bentoStatStyle(leftBentoAmountText)]}>
+              {leftBentoAmountText}
             </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-              {bills.activeCount} {bills.activeCount === 1 ? 'bill' : 'bills'} · {money(bills.spentThisYear)} in {year}
-            </ThemedText>
+            <View style={styles.bentoSub}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {bills.activeCount} {bills.activeCount === 1 ? 'bill' : 'bills'}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.tabular}>
+                {money(bills.spentThisYear)} in {year}
+              </ThemedText>
+            </View>
           </Card>
         ) : (
           <Card style={styles.bentoCard}>
             <ThemedText type="eyebrow" themeColor="textSecondary">
               Next {UPCOMING_DAYS} days
             </ThemedText>
-            <ThemedText type="subtitle" style={styles.bentoStat} numberOfLines={1} adjustsFontSizeToFit>
-              {money(upcomingTotal)}
+            <ThemedText type="subtitle" style={[styles.bentoStat, bentoStatStyle(leftBentoAmountText)]}>
+              {leftBentoAmountText}
             </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            <ThemedText type="small" themeColor="textSecondary">
               {overview.upcoming.length} {overview.upcoming.length === 1 ? 'charge' : 'charges'}
             </ThemedText>
           </Card>
@@ -149,17 +158,17 @@ export default function OverviewScreen() {
 
         <Card style={styles.bentoCard}>
           <View style={styles.bentoHeader}>
-            <ThemedText type="eyebrow" themeColor="textSecondary">
+            <ThemedText type="eyebrow" themeColor="textSecondary" style={styles.flexShrink}>
               {heroIsBillsOnly ? `Paid in ${year}` : `Spent in ${year}`}
             </ThemedText>
             {!heroIsBillsOnly && (
               <InfoButton topic={`Spent in ${year}`} open={spentInfo.open} onPress={spentInfo.toggle} />
             )}
           </View>
-          <ThemedText type="subtitle" style={styles.bentoStat} numberOfLines={1} adjustsFontSizeToFit>
-            {money(heroIsBillsOnly ? bills.spentThisYear : overview.spentThisYear)}
+          <ThemedText type="subtitle" style={[styles.bentoStat, bentoStatStyle(rightBentoAmountText)]}>
+            {rightBentoAmountText}
           </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={spentInfo.open ? undefined : 1}>
+          <ThemedText type="small" themeColor="textSecondary">
             {spentInfo.open
               ? "Charged since Jan 1, including cancelled ones. Bills aren't counted."
               : 'Year to date'}
@@ -318,18 +327,34 @@ function CategoryBreakdownRow({
         <SymbolView name={info.icon} size={13} tintColor={info.color} />
       </View>
       <View style={styles.categoryLabelWrap}>
-        <ThemedText type="small" numberOfLines={1}>
+        <ThemedText type="small" numberOfLines={1} style={styles.categoryLabel}>
           {info.label}
         </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.tabular}>
+        <ThemedText type="small" themeColor="textSecondary" style={[styles.tabular, styles.noShrink]}>
           {percent}%
         </ThemedText>
       </View>
-      <ThemedText type="smallBold" style={styles.tabular}>
+      <ThemedText type="smallBold" style={[styles.tabular, styles.noShrink]}>
         {amount}
       </ThemedText>
     </View>
   );
+}
+
+/** Scales the hero amount down cleanly for long numbers (e.g. CA$30,000.00) without Android truncation. */
+function heroStatStyle(text: string) {
+  if (text.length >= 14) return { fontSize: 26, lineHeight: 34 };
+  if (text.length >= 12) return { fontSize: 32, lineHeight: 40 };
+  if (text.length >= 10) return { fontSize: 36, lineHeight: 44 };
+  return { fontSize: 42, lineHeight: 50 };
+}
+
+/** Scales half-width Bento card amounts down cleanly for long numbers so every digit stays visible. */
+function bentoStatStyle(text: string) {
+  if (text.length >= 13) return { fontSize: 15, lineHeight: 22 };
+  if (text.length >= 11) return { fontSize: 17, lineHeight: 24 };
+  if (text.length >= 9) return { fontSize: 19, lineHeight: 26 };
+  return { fontSize: 22, lineHeight: 28 };
 }
 
 /** When to cancel a trial converting on `date` by, so it costs nothing. */
@@ -367,6 +392,12 @@ const styles = StyleSheet.create({
   centered: {
     textAlign: 'center',
   },
+  flexShrink: {
+    flexShrink: 1,
+  },
+  noShrink: {
+    flexShrink: 0,
+  },
   heroCard: {
     padding: Spacing.four,
     gap: Spacing.two,
@@ -376,11 +407,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: Spacing.two,
-  },
-  bigStat: {
-    fontSize: 44,
-    lineHeight: 52,
   },
   toggleTrack: {
     flexDirection: 'row',
@@ -404,6 +432,7 @@ const styles = StyleSheet.create({
   },
   bentoCard: {
     flex: 1,
+    minWidth: 0,
     padding: Spacing.three,
     gap: Spacing.one,
   },
@@ -417,6 +446,9 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     fontVariant: ['tabular-nums'],
+  },
+  bentoSub: {
+    gap: 1,
   },
   stackedTrack: {
     flexDirection: 'row',
@@ -447,12 +479,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   categoryLabelWrap: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+  },
+  categoryLabel: {
+    flexShrink: 1,
   },
   tabular: {
     fontVariant: ['tabular-nums'],
