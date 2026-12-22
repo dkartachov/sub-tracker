@@ -15,10 +15,11 @@ import { ScrollView } from './scroll-view';
  * height: it reaches the bottom of the screen, so that's exactly how much is hidden. Android's
  * scroll view then keeps the focused field, and the cursor as it moves, in view.
  */
-export function FormScreen({ children }: { children: ReactNode }) {
+export function FormScreen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useAndroidKeyboardHeight();
+  const bottomInset = keyboardHeight > 0 ? 0 : insets.bottom;
 
   return (
     <View testID="form-screen" style={[styles.screen, { backgroundColor: theme.background, paddingBottom: keyboardHeight }]}>
@@ -27,11 +28,24 @@ export function FormScreen({ children }: { children: ReactNode }) {
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={[
           styles.content,
-          // The keyboard already covers the navigation bar.
-          { paddingBottom: (keyboardHeight > 0 ? 0 : insets.bottom) + Spacing.four },
+          // When there's a sticky footer, it handles the bottom safe area inset.
+          { paddingBottom: (footer ? 0 : bottomInset) + Spacing.four },
         ]}>
         {children}
       </ScrollView>
+      {footer && (
+        <View
+          style={[
+            styles.footer,
+            {
+              backgroundColor: theme.background,
+              borderTopColor: theme.borderSubtle,
+              paddingBottom: bottomInset + Spacing.three,
+            },
+          ]}>
+          {footer}
+        </View>
+      )}
     </View>
   );
 }
@@ -44,5 +58,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.screen,
     paddingVertical: Spacing.three,
     gap: Spacing.four,
+  },
+  footer: {
+    paddingHorizontal: Spacing.screen,
+    paddingTop: Spacing.three,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

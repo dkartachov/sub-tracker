@@ -4,6 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { DevVariantLabel } from '@/components/dev-variant-label';
 import { DialogHost } from '@/components/dialog';
@@ -33,12 +34,14 @@ export default function RootLayout() {
   if (!ready) return null;
 
   return (
-    <SQLiteProvider
-      databaseName={DATABASE_NAME}
-      onInit={migrateDbIfNeeded}
-      options={{ enableChangeListener: true }}>
-      <RootNavigator />
-    </SQLiteProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SQLiteProvider
+        databaseName={DATABASE_NAME}
+        onInit={migrateDbIfNeeded}
+        options={{ enableChangeListener: true }}>
+        <RootNavigator />
+      </SQLiteProvider>
+    </GestureHandlerRootView>
   );
 }
 

@@ -282,12 +282,13 @@ it('fills in the tax from the Settings region, which the form can change', async
   setCurrency('CAD');
   taxRegionSetting.set('CA-ON');
   await renderScreen(<EditSubscriptionScreen />);
+  await fireEvent.press(screen.getByText('Advanced billing'));
   expect(screen.getByDisplayValue('13')).toBeTruthy();
 
   await fireEvent.changeText(screen.getByPlaceholderText('Netflix, climbing gym…'), 'Crave');
   await fireEvent.changeText(screen.getByPlaceholderText('12.99'), '10');
   expect(screen.getByText('Price before tax (CAD)')).toBeTruthy();
-  expect(screen.getByText(/\+ .*1\.30 tax: .*11\.30 charged/)).toBeTruthy();
+  expect(screen.getAllByText(/\+ .*1\.30 tax: .*11\.30 charged/).length).toBeGreaterThan(0);
 
   await fireEvent.changeText(screen.getByLabelText('Tax rate in percent'), '100');
   expect(screen.getByText(/rate under 100/)).toBeTruthy();
@@ -305,6 +306,7 @@ it('saves how late a charge can land, offering only what fits the cycle', async 
 
   await fireEvent.changeText(screen.getByPlaceholderText('Netflix, climbing gym…'), 'Coffee');
   await fireEvent.changeText(screen.getByPlaceholderText('12.99'), '18');
+  await fireEvent.press(screen.getByText('Advanced billing'));
   await fireEvent.press(screen.getByText('Up to a week late'));
   expect(screen.queryByText(/earliest day it charges/)).toBeNull();
   await fireEvent.press(screen.getByLabelText('About Charged'));
@@ -325,6 +327,7 @@ it('saves how early a yearly one renews, offered from longer cycles', async () =
 
   await fireEvent.changeText(screen.getByPlaceholderText('Netflix, climbing gym…'), 'example.com');
   await fireEvent.changeText(screen.getByPlaceholderText('12.99'), '10.34');
+  await fireEvent.press(screen.getByText('Advanced billing'));
   expect(screen.queryByText('30 days early')).toBeNull();
 
   await fireEvent.press(screen.getByText('year'));
@@ -342,6 +345,7 @@ it('adds one with a discounted first payment, renewing at the regular price', as
   await fireEvent.changeText(screen.getByPlaceholderText('Netflix, climbing gym…'), 'example.com');
   await fireEvent.changeText(screen.getByPlaceholderText('12.99'), '12');
   await fireEvent.press(screen.getByText('year'));
+  await fireEvent.press(screen.getByText('Advanced billing'));
   await fireEvent(screen.getByLabelText('Discounted first payment'), 'valueChange', true);
   await fireEvent.changeText(screen.getByLabelText('First payment price'), '8');
   expect(screen.getByText(/^€8\.00 on .*, then €12\.00 from /)).toBeTruthy();
@@ -362,7 +366,8 @@ it('switches a bill to business days, keeping its usual day', async () => {
   mockParams = { id: String(id) };
   await renderScreen(<EditSubscriptionScreen />);
 
-  await fireEvent(await screen.findByLabelText('Business days only'), 'valueChange', true);
+  await fireEvent.press(await screen.findByText('Advanced billing'));
+  await fireEvent(screen.getByLabelText('Business days only'), 'valueChange', true);
   expect(screen.getByText(/^First payment moves to Monday, .*4/)).toBeTruthy();
   await fireEvent.press(screen.getByText('Save'));
 
@@ -373,6 +378,7 @@ it('switches a bill to business days, keeping its usual day', async () => {
 
 it('offers business days only for cycles they fit', async () => {
   await renderScreen(<EditSubscriptionScreen />);
+  await fireEvent.press(screen.getByText('Advanced billing'));
   expect(screen.getByLabelText('Business days only')).toBeTruthy();
   await fireEvent.press(screen.getByText('day'));
   expect(screen.queryByLabelText('Business days only')).toBeNull();

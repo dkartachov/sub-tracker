@@ -1,3 +1,4 @@
+import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import * as Application from 'expo-application';
 import { getPermissionsAsync, type NotificationPermissionsStatus } from 'expo-notifications';
 import { router } from 'expo-router';
@@ -66,9 +67,7 @@ export default function SettingsScreen() {
         <NotificationStatus />
       </Section>
 
-      <Section title="Backup">
-        <BackupActions />
-      </Section>
+      <BackupSection />
 
       <Section title="Appearance">
         <ChipGroup
@@ -79,9 +78,14 @@ export default function SettingsScreen() {
         />
       </Section>
 
-      <Section title="About">
+      <Section title="About" dividers="full">
         <InfoRow label="Version" value={`${Application.nativeApplicationVersion ?? '?'} (${Application.nativeBuildVersion ?? '?'})`} />
-        <Button title="Privacy policy" variant="secondary" onPress={() => router.push('/privacy-policy')} />
+        <SettingsRow
+          icon={{ ios: 'hand.raised.fill', android: 'privacy_tip' }}
+          title="Privacy policy"
+          subtitle="Everything stays on this phone"
+          onPress={() => router.push('/privacy-policy')}
+        />
       </Section>
     </Screen>
   );
@@ -162,7 +166,7 @@ function TaxSettings() {
  * Backups are text, shared through the share sheet (to Drive, email, a notes app) and pasted back
  * in to restore, so they need nothing beyond what the app already has.
  */
-function BackupActions() {
+function BackupSection() {
   const db = useSQLiteContext();
 
   const share = async (title: string, message: () => Promise<string>) => {
@@ -175,26 +179,67 @@ function BackupActions() {
   };
 
   return (
-    <>
-      <ThemedText type="small" themeColor="textSecondary">
-        Your data is only on this phone. Export a backup now and then.
-      </ThemedText>
-      <Button
+    <Section
+      title="Backup"
+      info="Your data is only on this phone. Export a backup now and then."
+      dividers="inset">
+      <SettingsRow
+        icon={{ ios: 'square.and.arrow.up', android: 'ios_share' }}
         title="Export backup"
-        variant="secondary"
+        subtitle="Share a JSON snapshot to Drive, email, or notes"
         onPress={() =>
           share('Subtracker backup', async () => serializeBackup(createBackup(await getSubscriptions(db), getCurrency())))
         }
       />
-      <Button
+      <SettingsRow
+        icon={{ ios: 'tablecells', android: 'table_chart' }}
         title="Export spreadsheet (CSV)"
-        variant="secondary"
+        subtitle="Open in Sheets or Excel"
         onPress={() =>
           share('Subtracker subscriptions', async () => subscriptionsCsv(await getSubscriptions(db), getCurrency(), todayKey()))
         }
       />
-      <Button title="Restore a backup" variant="secondary" onPress={() => router.push('/restore')} />
-    </>
+      <SettingsRow
+        icon={{ ios: 'arrow.counterclockwise', android: 'restore' }}
+        title="Restore a backup"
+        subtitle="Paste a previously exported backup"
+        onPress={() => router.push('/restore')}
+      />
+    </Section>
+  );
+}
+
+function SettingsRow({
+  icon,
+  title,
+  subtitle,
+  onPress,
+}: {
+  icon: { ios: SFSymbol; android: AndroidSymbol };
+  title: string;
+  subtitle?: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      onPress={onPress}
+      style={styles.settingsRow}>
+      <View style={[styles.rowIcon, { backgroundColor: theme.tintSoft }]}>
+        <Icon name={icon} color="tint" size={18} />
+      </View>
+      <View style={styles.rowText}>
+        <ThemedText type="smallBold">{title}</ThemedText>
+        {subtitle && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {subtitle}
+          </ThemedText>
+        )}
+      </View>
+      <Icon name={{ ios: 'chevron.right', android: 'chevron_right' }} color="textSecondary" size={18} />
+    </PressableScale>
   );
 }
 
@@ -256,11 +301,30 @@ const styles = StyleSheet.create({
   regionIcon: {
     width: 40,
     height: 40,
-    borderRadius: Radius.full,
+    borderRadius: 11,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
   regionText: {
+    flex: 1,
+    gap: Spacing.half,
+  },
+  settingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.twoAndHalf,
+    paddingVertical: Spacing.two,
+  },
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowText: {
     flex: 1,
     gap: Spacing.half,
   },
