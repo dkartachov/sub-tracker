@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { Spacing } from '@/constants/theme';
+import { Spacing, type ThemeColor } from '@/constants/theme';
 import { statusOf, type Subscription } from '@/db/subscriptions';
 import type { DateKey } from '@/lib/dates';
 
@@ -16,6 +16,8 @@ type SubscriptionRowProps = {
   today: DateKey;
   /** Under the name, e.g. when it next charges. */
   detail: string;
+  /** Optional accent color for the detail line (e.g. imminent charges). */
+  detailColor?: ThemeColor;
   /** On the right, e.g. the price. */
   amount: string;
   amountDetail?: string;
@@ -24,7 +26,15 @@ type SubscriptionRowProps = {
 };
 
 /** A subscription in a list, opening its details. */
-export function SubscriptionRow({ sub, today, detail, amount, amountDetail, dueNow = false }: SubscriptionRowProps) {
+export function SubscriptionRow({
+  sub,
+  today,
+  detail,
+  detailColor = 'textSecondary',
+  amount,
+  amountDetail,
+  dueNow = false,
+}: SubscriptionRowProps) {
   const status = statusOf(sub, today);
 
   return (
@@ -41,7 +51,7 @@ export function SubscriptionRow({ sub, today, detail, amount, amountDetail, dueN
           <StatusPill status={status} kind={sub.kind} />
           {dueNow && <DueNowPill />}
         </View>
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+        <ThemedText type="small" themeColor={detailColor} numberOfLines={1}>
           {detail}
         </ThemedText>
       </View>
@@ -64,13 +74,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.twoAndHalf,
-    paddingVertical: Spacing.two,
+    paddingVertical: Spacing.twoAndHalf,
   },
   dimmed: {
     opacity: 0.6,
   },
   text: {
     flex: 1,
+    minWidth: 0,
     gap: Spacing.half,
   },
   nameLine: {
@@ -83,6 +94,7 @@ const styles = StyleSheet.create({
   },
   amount: {
     alignItems: 'flex-end',
+    flexShrink: 0,
   },
   tabular: {
     fontVariant: ['tabular-nums'],

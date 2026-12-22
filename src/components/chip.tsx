@@ -1,3 +1,4 @@
+import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
 import { StyleSheet } from 'react-native';
 import { css } from 'react-native-reanimated';
 
@@ -12,11 +13,15 @@ type ChipProps = {
   label: string;
   selected: boolean;
   onPress: () => void;
+  /** Optional leading symbol inside the chip. */
+  icon?: { ios: SFSymbol; android: AndroidSymbol };
+  /** Color of the leading symbol when unselected; selected chips use `onTint`. */
+  iconColor?: string;
   /** One of several that can be selected together, rather than one of a group of options. */
   multiSelect?: boolean;
 };
 
-export function Chip({ label, selected, onPress, multiSelect }: ChipProps) {
+export function Chip({ label, selected, onPress, icon, iconColor, multiSelect }: ChipProps) {
   const theme = useTheme();
 
   return (
@@ -35,6 +40,7 @@ export function Chip({ label, selected, onPress, multiSelect }: ChipProps) {
           borderColor: selected ? theme.tint : theme.border,
         },
       ]}>
+      {icon && <SymbolView name={icon} size={15} tintColor={selected ? theme.onTint : (iconColor ?? theme.textSecondary)} />}
       <ThemedText type="smallBold" themeColor={selected ? 'onTint' : 'text'}>
         {label}
       </ThemedText>
@@ -44,6 +50,9 @@ export function Chip({ label, selected, onPress, multiSelect }: ChipProps) {
 
 const styles = StyleSheet.create({
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one + 2,
     borderRadius: Radius.full,
     borderWidth: 1,
     paddingVertical: Spacing.two,

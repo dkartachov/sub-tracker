@@ -1,3 +1,4 @@
+import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
@@ -8,14 +9,15 @@ import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { CategoryBadge } from '@/components/category-badge';
 import { showDialog } from '@/components/dialog';
-import { PageHeader } from '@/components/page-header';
+import { Icon } from '@/components/icon';
+import { useScrollTitle } from '@/components/page-header';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScrollView } from '@/components/scroll-view';
 import { InfoRow, Section } from '@/components/section';
 import { StatusPill } from '@/components/status-pill';
 import { ThemedText } from '@/components/themed-text';
 import { CATEGORY_INFO, KIND_WORDS } from '@/constants/categories';
-import { Spacing } from '@/constants/theme';
+import { Elevation, Radius, Spacing } from '@/constants/theme';
 import {
   chargeDueNow,
   chargesSoFar,
@@ -64,6 +66,7 @@ import {
   type DateKey,
 } from '@/lib/dates';
 import { RECENTLY_CONVERTED_DAYS } from '@/lib/spending';
+import { useColorScheme } from '@/lib/theme-preference';
 
 /** "Dec 23", "Nov 25, tomorrow", "Nov 16 – 23": the day, and how near only for a single day that near. */
 function dueDay(from: DateKey, to: DateKey, today: DateKey) {
@@ -93,6 +96,7 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
   const db = useSQLiteContext();
   const currency = useCurrency();
   const today = useToday();
+  const theme = useTheme();
   const money = (minor: number) => formatMoney(minor, currency);
 
   const status = statusOf(sub, today);
@@ -151,24 +155,68 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
 
   // Newest first, each with the price before it.
   const history = sub.prices.map((change, i) => ({ ...change, previous: sub.prices[i - 1]?.amount })).reverse();
+  const onHeroLayout = useScrollTitle(sub.name);
 
   return (
     <>
-      <View style={styles.hero}>
-        <CategoryBadge category={sub.category} size={56} />
-        <StatusPill status={status} kind={sub.kind} />
+      {/* Compact Hero Header */}
+      <View style={styles.hero} onLayout={onHeroLayout}>
+        <CategoryBadge category={sub.category} size={60} />
+        <View style={styles.heroText}>
+          <View style={styles.heroEyebrowRow}>
+            <ThemedText type="eyebrow" themeColor="textSecondary">
+              {isBill ? `Bill · ${CATEGORY_INFO[sub.category].label}` : CATEGORY_INFO[sub.category].label}
+            </ThemedText>
+            <StatusPill status={status} kind={sub.kind} />
+          </View>
+          <ThemedText type="title" accessibilityRole="header" style={styles.heroTitle}>
+            {sub.name}
+          </ThemedText>
+          <View style={styles.heroPriceRow}>
+            <ThemedText type="stat" style={styles.heroPrice}>
+              {money(price)}
+            </ThemedText>
+            <ThemedText themeColor="textSecondary" style={styles.heroCycle}>
+              / {formatCycle(cycle)}
+            </ThemedText>
+          </View>
+        </View>
       </View>
-      <PageHeader
-        title={sub.name}
-        eyebrow={isBill ? `Bill · ${CATEGORY_INFO[sub.category].label}` : CATEGORY_INFO[sub.category].label}
-        eyebrowColor="textSecondary"
-        subtitle={`${money(price)} per ${formatCycle(cycle)}`}
-      />
+
+      {/* 3-Button Quick-Action Strip */}
+      <View style={styles.quickActions}>
+        <QuickAction
+          icon={{ ios: 'pencil', android: 'edit' }}
+          label="Edit"
+          onPress={() => router.push({ pathname: '/subscription/edit', params: { id: String(sub.id) } })}
+        />
+        <QuickAction
+          icon={{ ios: 'tag', android: 'sell' }}
+          label="Change price"
+          onPress={() => router.push({ pathname: '/subscription/price-change', params: { id: String(sub.id) } })}
+        />
+        {cancelledOn ? (
+          <QuickAction
+            icon={{ ios: 'play.circle', android: 'play_circle' }}
+            label={isBill ? 'Restart' : 'Resume'}
+            onPress={resume}
+          />
+        ) : (
+          <QuickAction
+            icon={{ ios: 'pause.circle', android: 'pause_circle' }}
+            label={isBill ? 'End date' : 'Cancel'}
+            onPress={editCancellation}
+          />
+        )}
+      </View>
 
       <TrialNotice sub={sub} today={today} />
 
+      {dueNow && <Button title="Mark as paid" variant="primary" onPress={markPaid} />}
+
       <Section
         title={isBill ? 'Payments' : 'Billing'}
+        dividers="full"
         action={
           canChangePlan && (
             <PressableScale accessibilityRole="button" hitSlop={8} onPress={() => startPlan('change')}>
@@ -186,9 +234,10 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
                 ? dueDay(next.date, next.date, today)
                 : dueDay(next.date, next.latest, today)
             }
+            valueColor={status === 'trial' ? 'trial' : 'tint'}
+            valueBold
           />
         )}
-        {dueNow && <Button title="Mark as paid" variant="secondary" onPress={markPaid} />}
         {paidUntil !== null && paidUntil !== next?.date && <InfoRow label="Paid until" value={formatDateKey(paidUntil)} />}
         {ends && <InfoRow label="Ends" value={dueDay(ends, ends, today)} />}
         {left.length > 0 && (
@@ -220,9 +269,9 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
         />
       </Section>
 
-      <Section title="Spent">
-        <InfoRow label={`In ${today.slice(0, 4)}`} value={money(spentSoFar(sub, `${today.slice(0, 4)}-01-01`, today))} />
-        <InfoRow label="All time" value={money(spentSoFar(sub, firstPayment, today))} />
+      <Section title="Spent" dividers="full">
+        <InfoRow label={`In ${today.slice(0, 4)}`} value={money(spentSoFar(sub, `${today.slice(0, 4)}-01-01`, today))} valueBold />
+        <InfoRow label="All time" value={money(spentSoFar(sub, firstPayment, today))} valueBold />
       </Section>
 
       <ChargeHistory sub={sub} today={today} />
@@ -231,35 +280,57 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
 
       <Section
         title="Price history"
-        info={history.length > 1 ? 'Long press a change to remove it.' : undefined}
-        action={
-          <PressableScale
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => router.push({ pathname: '/subscription/price-change', params: { id: String(sub.id) } })}>
-            <ThemedText type="smallBold" themeColor="tint">
-              Change price
-            </ThemedText>
-          </PressableScale>
-        }>
-        {history.map((change) => (
-          <PressableScale
-            key={change.effectiveDate}
-            disabled={change.previous === undefined}
-            accessibilityHint={change.previous === undefined ? undefined : 'Long press to remove'}
-            onLongPress={() => removePriceChange(change.effectiveDate, change.amount)}
-            style={styles.priceRow}>
-            <View style={styles.priceText}>
-              <ThemedText type="smallBold" style={styles.tabular}>
-                {money(change.amount)}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {change.effectiveDate > today ? 'Upcoming, from' : 'Since'} {formatDateKey(change.effectiveDate)}
-              </ThemedText>
+        info={history.length > 1 ? 'Tap × or long press a change to remove it.' : undefined}>
+        {history.map((change, index) => {
+          const isRemovable = change.previous !== undefined;
+          const isLast = index === history.length - 1;
+          const dotColor = index === 0 ? theme.tint : theme.border;
+          return (
+            <View key={change.effectiveDate} style={styles.timelineRow}>
+              <View style={styles.timelineRail}>
+                <View style={[styles.timelineDot, { backgroundColor: dotColor }]} />
+                {!isLast && <View style={[styles.timelineLine, { backgroundColor: theme.border }]} />}
+              </View>
+              <PressableScale
+                disabled={!isRemovable}
+                accessibilityHint={isRemovable ? 'Long press to remove' : undefined}
+                onLongPress={() => removePriceChange(change.effectiveDate, change.amount)}
+                style={[styles.timelineContent, !isLast && styles.timelineContentSpaced]}>
+                <View style={styles.priceText}>
+                  <ThemedText type="smallBold" style={styles.tabular}>
+                    {money(change.amount)}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {change.effectiveDate > today ? 'Upcoming, from' : 'Since'} {formatDateKey(change.effectiveDate)}
+                  </ThemedText>
+                </View>
+                <View style={styles.priceTrailing}>
+                  {change.previous !== undefined ? (
+                    <PriceDelta from={change.previous} to={change.amount} />
+                  ) : (
+                    history.length > 1 && (
+                      <View style={[styles.deltaPill, { backgroundColor: theme.backgroundSelected }]}>
+                        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.deltaText}>
+                          First price
+                        </ThemedText>
+                      </View>
+                    )
+                  )}
+                  {isRemovable && (
+                    <PressableScale
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove price change from ${formatDateKey(change.effectiveDate)}`}
+                      hitSlop={8}
+                      pressedScale={0.85}
+                      onPress={() => removePriceChange(change.effectiveDate, change.amount)}>
+                      <Icon name={{ ios: 'xmark.circle.fill', android: 'cancel' }} size={18} color="textSecondary" />
+                    </PressableScale>
+                  )}
+                </View>
+              </PressableScale>
             </View>
-            {change.previous !== undefined && <PriceDelta from={change.previous} to={change.amount} />}
-          </PressableScale>
-        ))}
+          );
+        })}
         {sub.tax.rate > 0 && !sub.tax.included && (
           <ThemedText type="small" themeColor="textSecondary">
             Before tax
@@ -274,22 +345,48 @@ function SubscriptionDetails({ sub }: { sub: Subscription }) {
       )}
 
       <View style={styles.actions}>
-        <Button
-          title="Edit"
-          variant="secondary"
-          onPress={() => router.push({ pathname: '/subscription/edit', params: { id: String(sub.id) } })}
-        />
-        {cancelledOn ? (
-          <>
-            <Button title={isBill ? 'Restart' : 'Resume'} variant="secondary" onPress={resume} />
-            <Button title={isBill ? 'Change end date' : 'Change cancellation'} variant="secondary" onPress={editCancellation} />
-          </>
-        ) : (
-          <Button title={isBill ? 'Set end date' : 'Mark cancelled'} variant="secondary" onPress={editCancellation} />
+        {cancelledOn && (
+          <Button
+            title={isBill ? 'Change end date' : 'Change cancellation'}
+            variant="secondary"
+            onPress={editCancellation}
+          />
         )}
         <Button title="Delete" variant="destructive" onPress={remove} />
       </View>
     </>
+  );
+}
+
+function QuickAction({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: { ios: SFSymbol; android: AndroidSymbol };
+  label: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const scheme = useColorScheme();
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
+      style={[
+        styles.quickAction,
+        Elevation[scheme],
+        { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
+      ]}>
+      <Icon name={icon} size={20} color="tint" />
+      <ThemedText type="smallBold" style={styles.quickActionLabel} numberOfLines={1}>
+        {label}
+      </ThemedText>
+    </PressableScale>
   );
 }
 
@@ -356,6 +453,7 @@ function ChargeHistory({ sub, today }: { sub: Subscription; today: DateKey }) {
   return (
     <Section
       title={`${sub.kind === 'bill' ? 'Payments' : 'Charges'} · ${charges.length}`}
+      dividers="full"
       action={
         charges.length > CHARGES_SHOWN && (
           <PressableScale accessibilityRole="button" hitSlop={8} onPress={() => setShowAll((all) => !all)}>
@@ -383,10 +481,11 @@ function ChargeHistory({ sub, today }: { sub: Subscription; today: DateKey }) {
 
 /**
  * The plans it's been on and the breaks between them, newest first, once there's more than one.
- * Long pressing a later period removes it: undoing a plan change, or a resume.
+ * Long pressing (or tapping × on) a later period removes it: undoing a plan change, or a resume.
  */
 function BillingHistory({ sub, today }: { sub: Subscription; today: DateKey }) {
   const db = useSQLiteContext();
+  const theme = useTheme();
   if (sub.periods.length < 2) return null;
 
   const describe = (period: BillingPeriod, i: number) => {
@@ -415,36 +514,60 @@ function BillingHistory({ sub, today }: { sub: Subscription; today: DateKey }) {
   const periods = sub.periods.map((period, i) => ({ period, i })).reverse();
 
   return (
-    <Section title="Billing history" info="Long press a later plan or a resume to remove it.">
-      {periods.map(({ period, i }) => (
-        <PressableScale
-          key={period.start}
-          disabled={i === 0}
-          accessibilityHint={i === 0 ? undefined : 'Long press to remove'}
-          onLongPress={() => remove(period, i)}
-          style={styles.priceRow}>
-          <View style={styles.priceText}>
-            <ThemedText type="smallBold">{formatCycleAdverb(period.cycle)}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {describe(period, i)}
-            </ThemedText>
+    <Section title="Billing history" info="Tap × or long press a later plan or a resume to remove it.">
+      {periods.map(({ period, i }, idx) => {
+        const isLast = idx === periods.length - 1;
+        return (
+          <View key={period.start} style={styles.timelineRow}>
+            <View style={styles.timelineRail}>
+              <View style={[styles.timelineDot, { backgroundColor: idx === 0 ? theme.tint : theme.border }]} />
+              {!isLast && <View style={[styles.timelineLine, { backgroundColor: theme.border }]} />}
+            </View>
+            <PressableScale
+              disabled={i === 0}
+              accessibilityHint={i === 0 ? undefined : 'Long press to remove'}
+              onLongPress={() => remove(period, i)}
+              style={[styles.timelineContent, !isLast && styles.timelineContentSpaced]}>
+              <View style={styles.priceText}>
+                <ThemedText type="smallBold">{formatCycleAdverb(period.cycle)}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {describe(period, i)}
+                </ThemedText>
+              </View>
+              {i !== 0 && (
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove billing period from ${formatDateKey(period.start)}`}
+                  hitSlop={8}
+                  pressedScale={0.85}
+                  onPress={() => remove(period, i)}>
+                  <Icon name={{ ios: 'xmark.circle.fill', android: 'cancel' }} size={18} color="textSecondary" />
+                </PressableScale>
+              )}
+            </PressableScale>
           </View>
-        </PressableScale>
-      ))}
+        );
+      })}
     </Section>
   );
 }
 
-/** "+30%" in the danger color for a rise, "−10%" in the accent for a drop. */
+/** "+30%" in a soft danger pill for a rise, "−10%" in a soft positive pill for a drop. */
 function PriceDelta({ from, to }: { from: number; to: number }) {
   const theme = useTheme();
+  if (from === 0 || to === from) return null;
   const percent = Math.round(((to - from) / from) * 100);
   const rose = to > from;
   return (
-    <ThemedText type="smallBold" style={[styles.tabular, { color: rose ? theme.danger : theme.tint }]}>
-      {rose ? '+' : '−'}
-      {Math.abs(percent)}%
-    </ThemedText>
+    <View style={[styles.deltaPill, { backgroundColor: rose ? theme.dangerSoft : theme.positiveSoft }]}>
+      <ThemedText
+        type="smallBold"
+        themeColor={rose ? 'danger' : 'positive'}
+        style={[styles.tabular, styles.deltaText]}>
+        {rose ? '+' : '−'}
+        {Math.abs(percent)}%
+      </ThemedText>
+    </View>
   );
 }
 
@@ -458,15 +581,102 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.three,
-    marginBottom: -Spacing.two,
   },
-  priceRow: {
+  heroText: {
+    flex: 1,
+    minWidth: 0,
+    gap: Spacing.half,
+  },
+  heroEyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: Spacing.one,
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  heroTitle: {
+    fontSize: 26,
+    lineHeight: 32,
+  },
+  heroPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: Spacing.one + 2,
+    marginTop: Spacing.half,
+  },
+  heroPrice: {
+    fontSize: 28,
+    lineHeight: 34,
+  },
+  heroCycle: {
+    fontSize: 15,
+  },
+  quickActions: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+  },
+  quickAction: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.one + 2,
+    paddingVertical: Spacing.twoAndHalf,
+    paddingHorizontal: Spacing.two,
+    borderRadius: Radius.large,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+  },
+  quickActionLabel: {
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    gap: Spacing.twoAndHalf,
+  },
+  timelineRail: {
+    width: 14,
+    alignItems: 'center',
+    paddingTop: 5,
+  },
+  timelineDot: {
+    width: 9,
+    height: 9,
+    borderRadius: Radius.full,
+  },
+  timelineLine: {
+    width: 1.5,
+    flex: 1,
+    marginTop: 4,
+    marginBottom: -5,
+    borderRadius: Radius.full,
+  },
+  timelineContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  timelineContentSpaced: {
+    paddingBottom: Spacing.three,
   },
   priceText: {
     flex: 1,
+    gap: Spacing.half,
+  },
+  priceTrailing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  deltaPill: {
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: 3,
+  },
+  deltaText: {
+    fontSize: 12,
+    lineHeight: 16,
   },
   tabular: {
     fontVariant: ['tabular-nums'],

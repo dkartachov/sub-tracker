@@ -1,19 +1,23 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { CategoryBadge } from '@/components/category-badge';
 import { ChipGroup } from '@/components/chip-group';
-import { TextField } from '@/components/field';
+import { inputStyles } from '@/components/field';
+import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import { PressableScale } from '@/components/pressable-scale';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { SubscriptionRow } from '@/components/subscription-row';
 import { ThemedText } from '@/components/themed-text';
-import { KIND_WORDS, type Kind } from '@/constants/categories';
+import { KIND_WORDS, type Category, type Kind } from '@/constants/categories';
 import { Spacing } from '@/constants/theme';
 import { useSubscriptions } from '@/db/subscriptions';
+import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { formatCycle } from '@/lib/billing';
 import { formatMoney, useCurrency } from '@/lib/currency';
@@ -35,13 +39,20 @@ const EMPTY_TEXT: Record<Kind, string> = {
   bill: 'No bills yet.',
 };
 
+const EMPTY_ICONS: Record<Kind, readonly Category[]> = {
+  subscription: ['streaming', 'music', 'fitness', 'software'],
+  bill: ['housing', 'utilities', 'insurance', 'loans'],
+};
+
 /** The Subscriptions tab, or the Bills tab: the running ones of that kind, then the cancelled or ended ones. */
 export function KindListScreen({ kind }: { kind: Kind }) {
   const all = useSubscriptions();
   const currency = useCurrency();
   const today = useToday();
+  const theme = useTheme();
   const sort = useSubscriptionSort();
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const words = KIND_WORDS[kind];
   const isBill = kind === 'bill';
 
@@ -60,21 +71,55 @@ export function KindListScreen({ kind }: { kind: Kind }) {
     <Screen title={words.many} headerAction={addButton}>
       {subs.length === 0 && (
         <Card style={styles.empty}>
-          <ThemedText themeColor="textSecondary">{EMPTY_TEXT[kind]}</ThemedText>
-          <Button title={isBill ? 'Add your first bill' : 'Add your first'} onPress={add} />
+          <View style={styles.emptyIcons}>
+            {EMPTY_ICONS[kind].map((category) => (
+              <CategoryBadge key={category} category={category} size={42} />
+            ))}
+          </View>
+          <ThemedText themeColor="textSecondary" style={styles.centered}>
+            {EMPTY_TEXT[kind]}
+          </ThemedText>
+          <View style={styles.emptyAction}>
+            <Button title={isBill ? 'Add your first bill' : 'Add your first'} onPress={add} />
+          </View>
         </Card>
       )}
 
       {subs.length >= SEARCH_FROM && (
-        <TextField
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search names, notes, categories"
-          accessibilityLabel={`Search ${words.many.toLowerCase()}`}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-          autoCorrect={false}
-        />
+        <View
+          style={[
+            inputStyles.box,
+            styles.searchBox,
+            {
+              backgroundColor: theme.backgroundElement,
+              borderColor: searchFocused ? theme.tint : theme.border,
+            },
+          ]}>
+          <Icon name={{ ios: 'magnifyingglass', android: 'search' }} size={18} color="textSecondary" />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            placeholder="Search names, notes, categories"
+            placeholderTextColor={theme.textSecondary}
+            selectionColor={theme.tint}
+            accessibilityLabel={`Search ${words.many.toLowerCase()}`}
+            returnKeyType="search"
+            autoCorrect={false}
+            style={[styles.searchInput, { color: theme.text }]}
+          />
+          {query.length > 0 && (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={8}
+              pressedScale={0.85}
+              onPress={() => setQuery('')}>
+              <Icon name={{ ios: 'xmark.circle.fill', android: 'cancel' }} size={18} color="textSecondary" />
+            </PressableScale>
+          )}
+        </View>
       )}
       {subs.length > 1 && (
         <ChipGroup
@@ -90,7 +135,7 @@ export function KindListScreen({ kind }: { kind: Kind }) {
       )}
 
       {running.length > 0 && (
-        <Section title={`${isBill ? 'Current' : 'Running'} · ${running.length}`}>
+        <Section title={`${isBill ? 'Current' : 'Running'} · ${running.length}`} dividers="inset">
           {running.map(({ sub, next, ends, price, cycle }) => (
             <SubscriptionRow
               key={sub.id}
@@ -111,7 +156,7 @@ export function KindListScreen({ kind }: { kind: Kind }) {
       )}
 
       {cancelled.length > 0 && (
-        <Section title={`${words.cancelled} · ${cancelled.length}`}>
+        <Section title={`${words.cancelled} · ${cancelled.length}`} dividers="inset">
           {cancelled.map(({ sub, next, stopped, price, cycle }) => (
             <SubscriptionRow
               key={sub.id}
@@ -136,5 +181,28 @@ const styles = StyleSheet.create({
   empty: {
     gap: Spacing.three,
     padding: Spacing.four,
+    alignItems: 'center',
+  },
+  emptyIcons: {
+    flexDirection: 'row',
+    gap: Spacing.twoAndHalf,
+  },
+  emptyAction: {
+    alignSelf: 'stretch',
+  },
+  centered: {
+    textAlign: 'center',
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: 0,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 16,
+    paddingVertical: Spacing.twoAndHalf,
   },
 });

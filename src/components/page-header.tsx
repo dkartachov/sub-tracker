@@ -37,23 +37,18 @@ function useOptionalNavigation() {
   }
 }
 
-/** The large in-content title every screen starts with. */
-export function PageHeader({
-  title,
-  subtitle,
-  info,
-  eyebrow,
-  eyebrowColor = 'tint',
-  action,
-  titleInHeader = true,
-}: PageHeaderProps) {
+/**
+ * Repeats `title` small in the stack header once the element measured by `onLayout` has scrolled
+ * out of view, so you still know where you are.
+ */
+export function useScrollTitle(title: string, enabled = true) {
   const scroll = use(ScrollPosition);
   const navigation = useOptionalNavigation();
   /** Where the title ends, in the scroll view's content. */
   const titleBottom = useRef(Infinity);
 
   useEffect(() => {
-    if (!scroll || !navigation || !titleInHeader) return;
+    if (!scroll || !navigation || !enabled) return;
     let shown = false;
     const unsubscribe = scroll.subscribe((y) => {
       const scrolledPast = y > titleBottom.current;
@@ -65,14 +60,27 @@ export function PageHeader({
       unsubscribe();
       if (shown) navigation.setOptions({ headerTitle: undefined });
     };
-  }, [scroll, titleInHeader, navigation, title]);
+  }, [scroll, enabled, navigation, title]);
+
+  return ({ nativeEvent: { layout } }: { nativeEvent: { layout: { y: number; height: number } } }) => {
+    titleBottom.current = layout.y + layout.height;
+  };
+}
+
+/** The large in-content title every screen starts with. */
+export function PageHeader({
+  title,
+  subtitle,
+  info,
+  eyebrow,
+  eyebrowColor = 'tint',
+  action,
+  titleInHeader = true,
+}: PageHeaderProps) {
+  const onLayout = useScrollTitle(title, titleInHeader);
 
   return (
-    <View
-      style={styles.row}
-      onLayout={({ nativeEvent: { layout } }) => {
-        titleBottom.current = layout.y + layout.height;
-      }}>
+    <View style={styles.row} onLayout={onLayout}>
       <View style={styles.text}>
         {eyebrow && (
           <ThemedText type="eyebrow" themeColor={eyebrowColor}>
